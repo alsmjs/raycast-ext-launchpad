@@ -1,12 +1,12 @@
 import { environment } from "@raycast/api";
 import crypto from "crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "fs";
-import { readFile, unlink, writeFile } from "fs/promises";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { CELL, compositeCells } from "../core/composite";
 import { folderIconKey, iconSourcePaths } from "../core/iconCache";
-import { icnsToPng, icnsToPngSync } from "./icns";
+import { cachedAppIcon, currentIconKey } from "./appIcon";
+import { icnsToPngSync } from "./icns";
 
 /**
  * Composite folder icons, built on demand and cached on disk.
@@ -24,38 +24,34 @@ function cacheDir(): string {
   return join(environment.supportPath, "folder-icons");
 }
 
-function ensureCacheDir(): string {
-  const dir = cacheDir();
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-function cachePath(folderId: string, appPaths: string[]): string {
-  return join(cacheDir(), `${folderIconKey(folderId, appPaths)}.png`);
+function cacheFile(folderId: string, appPaths: string[]): string {
+  const iconKeys = iconSourcePaths(appPaths).map((path) => currentIconKey(path) ?? path);
+  return `${folderIconKey(folderId, iconKeys)}.png`;
 }
 
 /**
- * A bare `existsSync`, no subprocess. This is what the render path calls, which
- * is why it has to stay this cheap.
+ * One `stat` per app in the composite and an `existsSync`, no subprocess. This is
+ * what the first paint calls, which is why it has to stay this cheap.
  */
 export function cachedFolderIcon(folderId: string, appPaths: string[]): string | null {
   if (appPaths.length === 0) return null;
-  const path = cachePath(folderId, appPaths);
+  const path = join(cacheDir(), cacheFile(folderId, appPaths));
   return existsSync(path) ? path : null;
 }
 
-// ── Cell extraction ────────────────────────────────────────────────────────
+/**
+ * The image for one cell: the app's cached icon, else extracted on the spot. Null
+ * when the app has no `.icns`; throws when it has one that couldn't be converted.
+ */
+function cellImage(appPath: string): Buffer | null {
+  const cached = cachedAppIcon(appPath);
+  if (cached) return readFileSync(cached);
 
-function tempPng(): string {
-  return join(tmpdir(), `lp_icon_${crypto.randomUUID()}.png`);
-}
-
-function cellSync(appPath: string): Buffer | null {
-  const out = tempPng();
+  const out = join(tmpdir(), `lp_icon_${crypto.randomUUID()}.png`);
   try {
-    return icnsToPngSync(appPath, CELL, out) === "ok" ? readFileSync(out) : null;
-  } catch {
-    return null;
+    const result = icnsToPngSync(appPath, CELL, out);
+    if (result === "failed") throw new Error(`couldn't convert the icon of ${appPath}`);
+    return result === "ok" ? readFileSync(out) : null;
   } finally {
     try {
       unlinkSync(out);
@@ -65,58 +61,24 @@ function cellSync(appPath: string): Buffer | null {
   }
 }
 
-async function cellAsync(appPath: string): Promise<Buffer | null> {
-  const out = tempPng();
-  try {
-    return (await icnsToPng(appPath, CELL, out)) === "ok" ? await readFile(out) : null;
-  } catch {
-    return null;
-  } finally {
-    await unlink(out).catch(() => undefined);
-  }
-}
-
-// ── Builders ───────────────────────────────────────────────────────────────
-//
-// The two builders differ only in how they gather cells. Keeping both is
-// deliberate:
-//
-//   - the async one runs on first paint, where ten folders can extract icons in
-//     parallel and the user is already waiting;
-//   - the sync one runs after a user mutation, where the composite has to be
-//     correct in the *same* render as the config change. Going async there would
-//     flash a stale icon, and this project treats that as worse than a brief
-//     hitch.
-
-/** Used after a user mutation. Blocking on purpose — see above. */
-export function buildFolderIconSync(folderId: string, appPaths: string[]): string | null {
-  const paths = iconSourcePaths(appPaths);
-  if (paths.length === 0) return null;
-
-  const out = cachePath(folderId, appPaths);
-  ensureCacheDir();
-  if (existsSync(out)) return out;
+/**
+ * Blocking on purpose: after a user mutation the composite has to be correct in
+ * the *same* render as the config change. Drawing from the app-icon cache takes
+ * ~15ms for nine apps; only an app that isn't in it yet costs a subprocess.
+ *
+ * Returns null, and caches nothing, if any icon failed to convert: a composite
+ * with a hole in it would otherwise be served until the folder next changed.
+ * Written under a temporary name and renamed, for the same reason as app icons.
+ */
+export function buildFolderIcon(folderId: string, appPaths: string[]): string | null {
+  if (appPaths.length === 0) return null;
+  const out = join(cacheDir(), cacheFile(folderId, appPaths));
 
   try {
-    writeFileSync(out, compositeCells(paths.map(cellSync)));
-    return out;
-  } catch {
-    return null;
-  }
-}
-
-/** Used on first paint, where folders can build concurrently. */
-export async function buildFolderIcon(folderId: string, appPaths: string[]): Promise<string | null> {
-  const paths = iconSourcePaths(appPaths);
-  if (paths.length === 0) return null;
-
-  const out = cachePath(folderId, appPaths);
-  ensureCacheDir();
-  if (existsSync(out)) return out;
-
-  try {
-    const cells = await Promise.all(paths.map(cellAsync));
-    await writeFile(out, compositeCells(cells));
+    const image = compositeCells(iconSourcePaths(appPaths).map(cellImage));
+    mkdirSync(cacheDir(), { recursive: true });
+    writeFileSync(`${out}.tmp`, image);
+    renameSync(`${out}.tmp`, out);
     return out;
   } catch {
     return null;
@@ -126,8 +88,8 @@ export async function buildFolderIcon(folderId: string, appPaths: string[]): Pro
 /**
  * Drop every cached composite that no folder currently wants.
  *
- * The cache key includes the folder's top nine app paths in order, so each
- * reorder or membership change leaves the previous PNG behind. That was
+ * The cache key covers the folder's top nine apps in order, so each reorder,
+ * membership change or app update leaves the previous PNG behind. That was
  * self-correcting while the cache lived in the temp directory; now that it
  * persists, it needs sweeping. Called once after first paint, off the hot path.
  */
@@ -138,12 +100,11 @@ export function pruneIconCache(folders: { id: string; apps: { path: string }[] }
   const wanted = new Set(
     folders
       .filter((f) => f.apps.length > 0)
-      .map(
-        (f) =>
-          `${folderIconKey(
-            f.id,
-            f.apps.map((a) => a.path),
-          )}.png`,
+      .map((f) =>
+        cacheFile(
+          f.id,
+          f.apps.map((a) => a.path),
+        ),
       ),
   );
 

@@ -5,7 +5,7 @@ import { mergeInstalled } from "./core/sync";
 import { emptyConfig, Folder, LaunchpadConfig } from "./core/types";
 import { buildMissingAppIcons, lookupAppIcons, pruneAppIcons } from "./services/appIcon";
 import { currentScanSignature, listInstalled } from "./services/applications";
-import { buildFolderIcon, buildFolderIconSync, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
+import { buildFolderIcon, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
 import { importLayout } from "./services/launchpadDb";
 import { markLaunch, pruneLog } from "./services/log";
 import { loadConfig, loadScanState, saveConfig, saveScanState } from "./services/storage";
@@ -74,11 +74,10 @@ export function useLaunchpad(): LaunchpadState {
 //   lookupFolderIcons        cache hits only, zero subprocesses
 //   computeFolderIconsSync   builds on a miss, blocking
 //
-// The blocking one is reserved for user mutations, where the composite has to
-// be right in the same render as the config change — moving an app and watching
-// the folder icon catch up a beat later is the thing this codebase refuses to
-// ship. Everywhere else (first paint, background sync) uses the cheap lookup and
-// lets `fillMissingIcons` catch up asynchronously.
+// The blocking one is for config changes, where the composite has to be right in
+// the same render — moving an app and watching the folder icon catch up a beat
+// later is the thing this codebase refuses to ship. First paint uses the cheap
+// lookup and lets `fillMissingIcons` catch up.
 //
 // Both REPLACE the map rather than merging it, so a folder that just lost its
 // last app drops out and renders a plain folder icon on the next frame.
@@ -101,7 +100,7 @@ function computeFolderIconsSync(folders: Folder[]): Record<string, string> {
   for (const folder of folders) {
     if (folder.apps.length === 0) continue;
     const paths = folder.apps.map((a) => a.path);
-    const path = cachedFolderIcon(folder.id, paths) ?? buildFolderIconSync(folder.id, paths);
+    const path = cachedFolderIcon(folder.id, paths) ?? buildFolderIcon(folder.id, paths);
     if (path) icons[folder.id] = path;
   }
   return icons;
@@ -234,7 +233,8 @@ async function fillMissingAppIcons(): Promise<void> {
 }
 
 /**
- * Build the composites that weren't cached, in parallel, once per session.
+ * Build the composites that weren't cached, once per session, letting input
+ * through between folders.
  *
  * Restricted to startup on purpose: rebuilding asynchronously in the middle of a
  * user's edits would repaint folder cells underneath them.
@@ -247,16 +247,15 @@ async function fillMissingIcons(): Promise<void> {
   const missing = folders.filter((f) => f.apps.length > 0 && !state.folderIcons[f.id]);
   if (missing.length === 0) return;
 
-  await timed(`build ${missing.length} folder icons`, () =>
-    Promise.all(
-      missing.map((f) =>
-        buildFolderIcon(
-          f.id,
-          f.apps.map((a) => a.path),
-        ),
-      ),
-    ),
-  );
+  await timed(`build ${missing.length} folder icons`, async () => {
+    for (const f of missing) {
+      buildFolderIcon(
+        f.id,
+        f.apps.map((a) => a.path),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  });
 
   // Re-derive from the cache rather than trusting the paths we just built: the
   // user may have reorganised a folder while this was running, in which case the
@@ -310,12 +309,9 @@ async function runSync(signature: string): Promise<boolean> {
 
     const next = mergeInstalled(current, installed);
     if (next !== current) {
-      // The cheap lookup, not the blocking build: this isn't a user action, so
-      // there's nothing for the icon to lag behind. `fillMissingIcons` covers
-      // any composite that a newly-added app invalidated.
       setState({
         config: next,
-        folderIcons: lookupFolderIcons(next.folders),
+        folderIcons: computeFolderIconsSync(next.folders),
         appIcons: lookupAppIcons(allAppPaths(next)),
       });
       await saveConfig(next);

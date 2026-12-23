@@ -48,17 +48,23 @@ export function currentScanSignature(): string {
  *
  * The batch costs ~110ms for ~100 apps, and it only runs when the directory
  * fingerprint has actually moved (see `core/appScan.ts`) — which is what made
- * preferring the cheaper-but-wrong source pointless in the first place.
+ * preferring the cheaper-but-wrong source pointless in the first place. It is
+ * asynchronous because it runs behind a grid the user is already working in.
  */
-function resolveDisplayNames(paths: string[]): Map<string, string> {
+async function resolveDisplayNames(paths: string[]): Promise<Map<string, string>> {
   if (paths.length === 0) return new Map();
   // Lenient: a single path vanishing mid-batch must not cost every other name.
-  const raw = runKeepingPartialOutput(BIN.mdls, ["-name", "kMDItemDisplayName", ...paths]);
+  const raw = await runKeepingPartialOutput(BIN.mdls, ["-name", "kMDItemDisplayName", ...paths]);
   return raw ? parseDisplayNames(raw, paths) : new Map();
 }
 
 export async function listInstalled(): Promise<InstalledApp[]> {
   const applications = await timed("getApplications", () => getApplications());
+
+  // Raycast answers with an empty list when its own app index fails or isn't
+  // built yet. No Mac has zero apps, so report it: accepting it would store an
+  // empty layout on a first run, and mark a failed scan as done for a day.
+  if (applications.length === 0) throw new Error("Raycast returned no applications");
 
   // LaunchServices keeps registrations long after the bundle is gone — apps in
   // the Trash, half-finished installers, superseded self-updates all linger. A
@@ -68,7 +74,7 @@ export async function listInstalled(): Promise<InstalledApp[]> {
   // the real copy.
   const installed = applications.filter((a) => a.bundleId && existsSync(a.path));
 
-  const displayNames = await timed(`mdls display names (${installed.length} apps)`, async () =>
+  const displayNames = await timed(`mdls display names (${installed.length} apps)`, () =>
     resolveDisplayNames(installed.map((a) => a.path)),
   );
 

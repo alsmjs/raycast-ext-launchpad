@@ -26,7 +26,7 @@ npm test         # vitest, src/core only
 
 `npm run dev` requires Raycast to be running. It imports the extension into Raycast and enables hot-reload. Errors surface in Raycast's developer overlay.
 
-**Keep `@raycast/api` in step with the Raycast app.** The CLI inside that package is what builds and registers a dev extension. After the move to the Raycast 2 desktop app the extension stopped working on the 2.2.1 package; upgrading to match the app (2.6.3) and re-running `npm run dev` brought it back with no source changes. The isolation isn't airtight — 2.2.1 still compiled cleanly, and its build was never launched by deeplink before the upgrade — but if the extension breaks after a Raycast update, matching the versions is the first thing to try.
+**Keep `@raycast/api` in step with the Raycast app.** The CLI inside that package is what builds and registers a dev extension. After the move to the Raycast 2 desktop app the extension stopped working on the 2.2.1 package; upgrading to match the app (2.6.3 at the time) and re-running `npm run dev` brought it back with no source changes. The isolation isn't airtight — 2.2.1 still compiled cleanly, and its build was never launched by deeplink before the upgrade — but if the extension breaks after a Raycast update, matching the versions is the first thing to try.
 
 ## Performance & Interaction Contract
 
@@ -88,16 +88,18 @@ An external store removes the whole class of bug: every screen reads the same st
 
 ### Folder icons: two functions, deliberately different
 
-- `lookupFolderIcons(folders)` — cache hits only (`existsSync`), zero subprocesses. Used on **first paint and background sync**.
-- `computeFolderIconsSync(folders)` — builds on a miss, blocking. Used **only for user mutations**, which is what satisfies the "exact and instant" rule above.
+- `lookupFolderIcons(folders)` — cache hits only (`stat` + `existsSync`), zero subprocesses. Used on **first paint**.
+- `computeFolderIconsSync(folders)` — builds on a miss, blocking. Used whenever the config changes: **user mutations**, where it satisfies the "exact and instant" rule above, and **background sync**, so a folder whose apps changed never flashes the plain icon.
 
-Both **REPLACE** the whole map rather than merging, so a folder that just lost its last app drops out and falls back to `Icon.Folder` on the next frame. `fillMissingIcons` runs the parallel async build **once per session**, at startup only — rebuilding asynchronously mid-edit would repaint cells underneath the user.
+Composites are drawn from the app-icon cache (`services/appIcon.ts`), so a rebuild spawns nothing unless an app isn't cached there: 19–36 ms measured, against 166–228 ms when every cell ran `plutil` + `sips`. The key covers the top nine apps' icon keys, so an app update invalidates the folder too. If any icon fails to convert, nothing is cached and the folder shows `Icon.Folder` until the next build.
+
+Both **REPLACE** the whole map rather than merging, so a folder that just lost its last app drops out and falls back to `Icon.Folder` on the next frame. `fillMissingIcons` runs **once per session**, at startup only, one folder at a time with input let through in between — rebuilding mid-edit would repaint cells underneath the user.
 
 ## Startup Path
 
 1. `loadConfig()` — LocalStorage read, `migrateConfig` normalizes it. Paint immediately via `lookupFolderIcons`.
 2. `syncIfStale()` — **only re-scans when something actually changed** (below).
-3. `fillMissingIcons()` — parallel composite builds for cold-cache folders.
+3. `fillMissingIcons()` — composite builds for cold-cache folders.
 4. `pruneIconCache()` — sweep orphaned PNGs.
 
 First-ever launch instead imports from the system Launchpad DB.
@@ -134,7 +136,7 @@ LaunchOverride { injectSystemProxy?, env? }
 
 `kMDItemDisplayName` is by definition what Finder and Launchpad display, so it is the source of truth and `localizedName` is only a fallback. The batch costs ~122ms for 101 apps and runs only when the directory fingerprint has moved, which is precisely what made the cheaper-but-wrong source pointless.
 
-**One missing path used to cost every name.** `mdls` given a path that doesn't exist prints an error *to stdout* at that position, stops processing the rest, and exits 1; treating the exit code as all-or-nothing dropped the whole batch and reverted the entire grid to English. LaunchServices — which `getApplications()` reads — keeps registrations for apps in the Trash, abandoned installers and superseded self-updates, so this is not hypothetical. Hence two guards: `listInstalled` drops paths that aren't on disk (before dedupe, so a stale copy can't win over the real one), and the batch runs through `runKeepingPartialOutput` + `core/displayNames.ts`, which keeps everything resolved before an abort and never assigns a name past the point where alignment is lost.
+**One missing path used to cost every name.** `mdls` given a path that doesn't exist prints an error *to stdout* at that position, stops processing the rest, and exits 1; treating the exit code as all-or-nothing dropped the whole batch and reverted the entire grid to English. LaunchServices keeps registrations for apps in the Trash, abandoned installers and superseded self-updates; Raycast 2 answers `getApplications()` from its own index, and whether that filters them is unknown. Hence two guards: `listInstalled` drops paths that aren't on disk (before dedupe, so a stale copy can't win over the real one), and the batch runs through `runKeepingPartialOutput` + `core/displayNames.ts`, which keeps everything resolved before an abort and never assigns a name past the point where alignment is lost. The batch is async: it runs behind a grid the user is already working in.
 
 `launchOverrides` is a **top-level map, not a field on `AppEntry`** — on purpose. An `AppEntry` is a projection of system state and gets filtered out when a scan doesn't return the app; an override is user intent and must survive that.
 
@@ -174,13 +176,15 @@ Do not use `pgrep -f` for this: BSD `pgrep` does not honour a `^` anchor, and un
 
 `scutil --proxy`, parsed by `core/proxy.ts`, read fresh on every launch — **never cached**. It is a sub-millisecond local query, and toggling a proxy is routine; a stale value would produce a symptom nobody could trace back to here.
 
-Deliberate behaviours: nothing is injected when no proxy is enabled (a blank value is worse than none — the app would believe a proxy exists and fail); SOCKS-only is **not** degraded into `ALL_PROXY` (support varies too much between HTTP clients); a PAC script is reported as `pacOnly` and surfaced in the UI rather than silently ignored.
+Deliberate behaviours: nothing is injected when no proxy is enabled (a blank value is worse than none — the app would believe a proxy exists and fail); SOCKS-only is **not** degraded into `ALL_PROXY` (support varies too much between HTTP clients); a PAC script is reported as `pacOnly` and surfaced in the UI rather than silently ignored; exceptions written `*.x` are passed on as `.x`, because reqwest accepts no wildcard except a lone `*` (Go takes both forms).
+
+`NO_PROXY` is injected along with the proxy, from the system's exceptions list. Without it `localhost` goes through the proxy as well: measured with curl, Surge sent it to a remote node and answered 503.
 
 ### UI
 
 `⌘⇧P` toggles `Enable / Disable System Proxy Injection` on the highlighted app. `⌘P` is unavailable — Raycast reserves it for the search-bar dropdown.
 
-Enabling with no usable proxy **still enables** (the user may be about to start theirs) but shows a loud Failure toast naming what was actually found. Apps with an active override are marked with a `🌐 ` **title prefix** — no extra render node, no change to cell height, and Raycast still substring-matches the name.
+Enabling with no usable proxy **still enables** (the user may be about to start theirs) but shows a loud Failure toast naming what was actually found. The success toast names every injected variable (`describeProxyEnv`). Apps with an active override are marked with a `🌐 ` **title prefix** — no extra render node, no change to cell height, and Raycast still substring-matches the name.
 
 There is no Form for custom `KEY=VALUE` variables yet; `LaunchOverride.env` exists in the model and is honoured by the launcher.
 
@@ -200,7 +204,7 @@ apps   (item_id, title, bundleid, …)
 groups (item_id, category_id, title)                     folders; no items_within_groups table
 ```
 
-Hierarchy is app → page (type 3) → group, so the query joins `items` twice.
+Hierarchy is app → page (type 3) → group, so the query joins `items` twice, and once more for each folder's own position: imported folders keep Launchpad's order.
 
 **`placed` must only record apps that actually landed in a user folder.** Root pages resolve to Launchpad's own groups (`Default`, `Root`, `HoldingPage`) or to no group at all — 31 of 77 apps on the dev machine. Treating "appeared in the DB" as "placed" made every one of them vanish from the import: in neither a folder nor the top level. This was a real bug; `core/dbRows.test.ts` pins it.
 
@@ -210,14 +214,15 @@ Every failure mode (no DB, incompatible schema, no `sqlite3`) falls back to a fl
 
 Each of these looks like an oversight and is not. Most are pinned by a test.
 
-- **Synchronous `execFileSync` on the mutation path** (`buildFolderIconSync`). Trading throughput for interaction certainty, per the contract above.
-- **Async folder-composite builds restricted to startup** (`iconsFilled`). Avoids repainting cells mid-edit. (App icons are exempt — see "App icons" below.)
+- **Synchronous composite builds on the mutation path** (`buildFolderIcon`). Trading throughput for interaction certainty, per the contract above.
+- **Background folder-composite builds restricted to startup** (`iconsFilled`). Avoids repainting cells mid-edit. (App icons are exempt — see "App icons" below.)
 - **`folderIcons` REPLACE, never merge.** Lets an emptied folder drop its stale composite.
 - **`mergeInstalled` removes nothing when the scan comes back empty.** A transient `getApplications()` failure must not wipe the user's layout.
+- **`listInstalled` throws on an empty list.** Raycast returns `[]` when its own index fails. Accepting it would store an empty layout on a first run, and mark a failed scan as done for 24h on later ones.
 - **`hidden` is never filtered by installed-ness.** `getApplications()` omits some system apps; filtering would make them vanish with no way to unhide.
 - **`launchOverrides` is never garbage-collected** for uninstalled apps. Same reasoning: user intent, not system state.
 - **`import crypto from "crypto"`** (see `core/id.ts`). Raycast's bundler does not polyfill a global `crypto`.
-- **No concurrency cap on first-paint folder composites** (at most nine `sips` per folder, a handful of folders). App icons are a different scale — a hundred bundles — and are capped at 8.
+- **Grid cells are memoized** (`useMemo` in `TopGrid` / `FolderGrid`). The selection callback re-renders the grid on every cursor move; without it all ~95 cells render again each time. Anything a cell reads has to be in the dependency list.
 - **`Grid.Inset.Zero` and `composite.PAD` are a pair.** The grid uses no inset so app icons line up with their titles; `inset` is grid-wide, so the folder composite gets its equivalent margin baked into the PNG instead. Reintroducing a grid inset would double the folder's padding; dropping `PAD` would make folders full-bleed and visibly heavier than the app icons beside them. Change one and you must change the other — and bump `ICON_CACHE_VERSION`.
 - **`columns={8}` hardcoded**, no `preferences` mechanism.
 - **`⌘R` is Rename, not Refresh.** Raycast suggests `Common.Refresh` for `⌘R`; rename predates it here and is used far more often. Rescan takes `⌘⇧R`. There is a targeted eslint-disable with this reason.
@@ -236,7 +241,7 @@ Everything shells out through `run` / `runAsync`: array arguments (no shell), a 
 
 `~/Library/Application Support/com.raycast.macos/extensions/launchpad/launchpad.log`. One `launch:` line per launch, in ms since our module started:
 
-- `config` — LocalStorage read. `list` — app list handed to React. `scan` — a re-scan started; its `mdls` batch blocks, so a `grid` after it is inflated.
+- `config` — LocalStorage read. `list` — app list handed to React. `scan` — a re-scan started.
 - `grid` — Raycast laid the grid out and reported the first selection. Icons are drawn **after** this, and nothing reports when.
 
 Time before our module starts is only in Raycast's own log (`~/Library/Logs/com.raycast.macos/raycast-x-*.log`, `Action performed: Launchpad: openCommand`).

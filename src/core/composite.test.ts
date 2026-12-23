@@ -1,6 +1,7 @@
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import { CANVAS, CELL, compositeCells, GAP, PAD } from "./composite";
+import { APP_ICON_SIZE } from "./iconCache";
 
 /** A solid CELL×CELL square of the given colour. */
 function solid(r: number, g: number, b: number): Buffer {
@@ -82,6 +83,33 @@ describe("compositeCells", () => {
     const png = PNG.sync.read(compositeCells([Buffer.from("not a png"), GREEN]));
     expect(pixel(png, ...cellOrigin(0))[3]).toBe(0);
     expect(pixel(png, ...cellOrigin(1))).toEqual([0, 255, 0, 255]);
+  });
+
+  // Cells come from the app-icon cache at APP_ICON_SIZE; a size that isn't a
+  // multiple of CELL would be cropped rather than fitted.
+  it("fits a cached app icon exactly into its cell", () => {
+    expect(APP_ICON_SIZE % CELL).toBe(0);
+    const icon = new PNG({ width: APP_ICON_SIZE, height: APP_ICON_SIZE });
+    for (let i = 0; i < icon.data.length; i += 4) {
+      const right = (i / 4) % APP_ICON_SIZE >= APP_ICON_SIZE / 2;
+      icon.data.set(right ? [0, 0, 255, 255] : [255, 0, 0, 255], i);
+    }
+    const png = PNG.sync.read(compositeCells([PNG.sync.write(icon)]));
+    const [x, y] = cellOrigin(0);
+    expect(pixel(png, x, y)).toEqual([255, 0, 0, 255]);
+    expect(pixel(png, x + CELL / 2 - 1, y + CELL - 1)).toEqual([255, 0, 0, 255]);
+    expect(pixel(png, x + CELL / 2, y)).toEqual([0, 0, 255, 255]);
+    expect(pixel(png, x + CELL - 1, y + CELL - 1)).toEqual([0, 0, 255, 255]);
+    expect(pixel(png, x + CELL, y)[3]).toBe(0);
+  });
+
+  it("doesn't let the colour of transparent pixels tint an edge when shrinking", () => {
+    const icon = new PNG({ width: 2 * CELL, height: 2 * CELL });
+    for (let i = 0; i < icon.data.length; i += 4) {
+      icon.data.set((i / 4) % 2 === 0 ? [255, 0, 0, 255] : [0, 255, 0, 0], i);
+    }
+    const png = PNG.sync.read(compositeCells([PNG.sync.write(icon)]));
+    expect(pixel(png, ...cellOrigin(0))).toEqual([255, 0, 0, 128]);
   });
 
   it("ignores anything past the ninth cell", () => {

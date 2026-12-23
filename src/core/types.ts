@@ -1,7 +1,7 @@
 /**
  * Pure data model. Nothing in `src/core` may import `@raycast/api`, `react`, or
  * touch the filesystem — that is what makes this layer unit-testable under
- * plain Node (see `vitest.config.ts`).
+ * plain Node (see `vitest.config.mts`).
  */
 
 export interface AppEntry {

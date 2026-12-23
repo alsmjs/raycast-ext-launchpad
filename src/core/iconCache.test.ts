@@ -26,6 +26,11 @@ describe("folderIconKey", () => {
     expect(folderIconKey("f1", paths(3))).not.toBe(folderIconKey("f2", paths(3)));
   });
 
+  it("changes when an app in it is updated", () => {
+    const key = (mtime: number) => folderIconKey("f1", [appIconKey("/Applications/A.app", mtime)]);
+    expect(key(1000)).not.toBe(key(2000));
+  });
+
   it("ignores apps beyond the ninth", () => {
     expect(folderIconKey("f1", paths(9))).toBe(folderIconKey("f1", [...paths(9), "/Applications/Extra.app"]));
   });

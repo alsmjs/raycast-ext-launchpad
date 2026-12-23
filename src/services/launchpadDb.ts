@@ -36,7 +36,8 @@ function findDb(): string | null {
  * Hierarchy is app → page (type 3) → group, so we join `items` twice to reach
  * the group title. Root pages resolve to Launchpad's own groups ("Default",
  * "Root", …) or to no group at all; `buildImportedLayout` sends those apps to
- * the top level.
+ * the top level. The folder's own item and page are joined only for the ordering,
+ * so folders arrive in the order Launchpad showed them.
  */
 const QUERY = [
   "SELECT g.title AS groupTitle, a.title AS appTitle, a.bundleid AS bundleId",
@@ -44,9 +45,11 @@ const QUERY = [
   "JOIN items app_item ON app_item.rowid = a.item_id",
   "JOIN items page_item ON page_item.rowid = app_item.parent_id",
   "LEFT JOIN groups g ON g.item_id = page_item.parent_id",
+  "LEFT JOIN items folder_item ON folder_item.rowid = g.item_id",
+  "LEFT JOIN items folder_page ON folder_page.rowid = folder_item.parent_id",
   "WHERE a.bundleid IS NOT NULL AND a.bundleid != ''",
   "  AND page_item.type = 3",
-  "ORDER BY g.title, page_item.ordering, app_item.ordering;",
+  "ORDER BY folder_page.ordering, folder_item.ordering, page_item.ordering, app_item.ordering;",
 ].join(" ");
 
 export function importLayout(installed: InstalledApp[]): Pick<LaunchpadConfig, "folders" | "uncategorized"> {

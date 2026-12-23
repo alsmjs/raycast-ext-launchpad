@@ -75,7 +75,9 @@ export function parseScutilProxy(raw: string): SystemProxy {
 function parseExceptionsList(raw: string): string | undefined {
   const block = raw.match(/ExceptionsList\s*:\s*<array>\s*\{([\s\S]*?)\n\s*\}/);
   if (!block) return undefined;
-  const items = [...block[1].matchAll(/^\s*\d+\s*:\s*(\S+)\s*$/gm)].map((m) => m[1]);
+  // macOS writes suffixes as `*.local`; reqwest accepts no wildcard except a
+  // lone `*` and would never match that. `.local` works there and in Go.
+  const items = [...block[1].matchAll(/^\s*\d+\s*:\s*(\S+)\s*$/gm)].map((m) => m[1].replace(/^\*\./, "."));
   return items.length ? items.join(",") : undefined;
 }
 
@@ -89,6 +91,21 @@ export function proxyEnv(proxy: SystemProxy): Record<string, string> {
   const env: Record<string, string> = {};
   if (proxy.httpsUrl) env.HTTPS_PROXY = proxy.httpsUrl;
   if (proxy.httpUrl) env.HTTP_PROXY = proxy.httpUrl;
+  // Without it `localhost` goes to the proxy too, which may forward it to a remote node.
   if (proxy.noProxy) env.NO_PROXY = proxy.noProxy;
   return env;
+}
+
+/** Names every variable `proxyEnv` injects, short enough for a toast. */
+export function describeProxyEnv(env: Record<string, string>): string {
+  const { HTTPS_PROXY, HTTP_PROXY, NO_PROXY } = env;
+  const parts =
+    HTTPS_PROXY === HTTP_PROXY
+      ? [`HTTP(S)_PROXY=${HTTPS_PROXY}`]
+      : [`HTTPS_PROXY=${HTTPS_PROXY}`, `HTTP_PROXY=${HTTP_PROXY}`];
+  if (NO_PROXY) {
+    const count = NO_PROXY.split(",").length;
+    parts.push(`NO_PROXY: ${count} ${count === 1 ? "exception" : "exceptions"}`);
+  }
+  return parts.join(" · ");
 }

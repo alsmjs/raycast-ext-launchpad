@@ -27,7 +27,7 @@ export function dedupeInstalled(apps: InstalledApp[]): InstalledApp[] {
   return out;
 }
 
-function toEntry(app: InstalledApp): AppEntry {
+export function toEntry(app: InstalledApp): AppEntry {
   const entry: AppEntry = { bundleId: app.bundleId, name: app.localizedName || app.name, path: app.path };
   // Only carry the English name when it actually differs — it exists purely to
   // feed Grid.Item's `keywords`, and storing it unconditionally would bloat the blob.

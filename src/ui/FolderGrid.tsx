@@ -1,5 +1,5 @@
 import { Grid, useNavigation } from "@raycast/api";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Scope } from "../core/types";
 import { useLaunchpad } from "../store";
 import { AppItem } from "./AppItem";
@@ -28,24 +28,11 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
     if (config && !folder) pop();
   }, [config, folder]);
 
-  if (!config || !folder) return <Grid />;
-
-  const scope: Scope = { kind: "folder", folderId };
-  const isMulti = mode === "multi";
-
-  return (
-    <Grid
-      columns={8}
-      inset={Grid.Inset.Zero} // see TopGrid for why Zero
-      // Tracking the selected id (rather than letting Raycast track an index)
-      // keeps the cursor on an app after ⌥⇧← / ⌥⇧→ move it.
-      selectedItemId={selectedItemId}
-      onSelectionChange={(id) => setSelectedItemId(id ?? undefined)}
-      navigationTitle={
-        isMulti ? `${folder.name} — Multi-Move${selection.count > 0 ? ` (${selection.count})` : ""}` : folder.name
-      }
-      searchBarPlaceholder={isMulti ? `Select apps in ${folder.name} to bulk-move…` : `Search ${folder.name}…`}
-    >
+  // See TopGrid: a cursor move must not re-render the cells.
+  const cells = useMemo(() => {
+    if (!config || !folder) return null;
+    const scope: Scope = { kind: "folder", folderId };
+    return (
       <Grid.Section title={folder.name} subtitle={pluralizeApps(folder.apps.length)}>
         {folder.apps.map((app) => (
           <AppItem
@@ -63,6 +50,27 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
           />
         ))}
       </Grid.Section>
+    );
+  }, [config, folder, folderId, appIcons, mode, selection]);
+
+  if (!config || !folder) return <Grid />;
+
+  const isMulti = mode === "multi";
+
+  return (
+    <Grid
+      columns={8}
+      inset={Grid.Inset.Zero} // see TopGrid for why Zero
+      // Tracking the selected id (rather than letting Raycast track an index)
+      // keeps the cursor on an app after ⌥⇧← / ⌥⇧→ move it.
+      selectedItemId={selectedItemId}
+      onSelectionChange={(id) => setSelectedItemId(id ?? undefined)}
+      navigationTitle={
+        isMulti ? `${folder.name} — Multi-Move${selection.count > 0 ? ` (${selection.count})` : ""}` : folder.name
+      }
+      searchBarPlaceholder={isMulti ? `Select apps in ${folder.name} to bulk-move…` : `Search ${folder.name}…`}
+    >
+      {cells}
     </Grid>
   );
 }

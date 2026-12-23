@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseScutilProxy, proxyEnv } from "./proxy";
+import { describeProxyEnv, parseScutilProxy, proxyEnv } from "./proxy";
 
 /** Verbatim `scutil --proxy` output from the dev machine (Surge, HTTP+HTTPS+SOCKS). */
 const FULL = `<dictionary> {
@@ -26,7 +26,7 @@ describe("parseScutilProxy", () => {
     expect(parseScutilProxy(FULL)).toEqual({
       httpsUrl: "http://127.0.0.1:6152",
       httpUrl: "http://127.0.0.1:6152",
-      noProxy: "127.0.0.1,192.168.0.0/16,localhost,*.local",
+      noProxy: "127.0.0.1,192.168.0.0/16,localhost,.local",
     });
   });
 
@@ -111,6 +111,21 @@ describe("parseScutilProxy", () => {
     expect(parseScutilProxy(empty).noProxy).toBeUndefined();
   });
 
+  // reqwest, the reason this feature exists, never matches `*.local`.
+  it("rewrites wildcard exceptions as suffixes and leaves a lone * alone", () => {
+    const raw = `<dictionary> {
+  ExceptionsList : <array> {
+    0 : *.local
+    1 : *
+    2 : example.com
+  }
+  HTTPSEnable : 1
+  HTTPSPort : 6152
+  HTTPSProxy : 127.0.0.1
+}`;
+    expect(parseScutilProxy(raw).noProxy).toBe(".local,*,example.com");
+  });
+
   it("does not mistake exception-list rows for scalar keys", () => {
     expect(parseScutilProxy(FULL).httpsUrl).toBe("http://127.0.0.1:6152");
   });
@@ -125,12 +140,26 @@ describe("proxyEnv", () => {
     expect(proxyEnv(parseScutilProxy(FULL))).toEqual({
       HTTPS_PROXY: "http://127.0.0.1:6152",
       HTTP_PROXY: "http://127.0.0.1:6152",
-      NO_PROXY: "127.0.0.1,192.168.0.0/16,localhost,*.local",
+      NO_PROXY: "127.0.0.1,192.168.0.0/16,localhost,.local",
     });
   });
 
   it("yields nothing for an empty or PAC-only proxy", () => {
     expect(proxyEnv({})).toEqual({});
     expect(proxyEnv({ pacOnly: true })).toEqual({});
+  });
+});
+
+describe("describeProxyEnv", () => {
+  it("names all three variables", () => {
+    expect(describeProxyEnv(proxyEnv(parseScutilProxy(FULL)))).toBe(
+      "HTTP(S)_PROXY=http://127.0.0.1:6152 · NO_PROXY: 4 exceptions",
+    );
+  });
+
+  it("spells out differing proxies and leaves NO_PROXY out when it isn't injected", () => {
+    expect(describeProxyEnv({ HTTPS_PROXY: "http://a:1", HTTP_PROXY: "http://b:2" })).toBe(
+      "HTTPS_PROXY=http://a:1 · HTTP_PROXY=http://b:2",
+    );
   });
 });

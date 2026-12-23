@@ -5,11 +5,12 @@ import { BIN, run, runAsync } from "./proc";
 /**
  * Extracting an app's icon from its bundle: `plutil` finds the `.icns`, `sips`
  * rasterises it to a PNG at the requested width. Shared by the folder
- * composites (small cells, sync and async) and the per-app icons (async).
+ * composites (sync, only for apps the icon cache doesn't have) and the per-app
+ * icons (async).
  *
- * Every app on the dev machine resolves this way. Apps that only ship an asset
- * catalog (`Assets.car` with no `CFBundleIconFile`) return null, and callers
- * fall back to Raycast's `fileIcon`.
+ * Nearly every app on the dev machine resolves this way. Apps that only ship an
+ * asset catalog (`Assets.car` with no `CFBundleIconFile`) report `"no-icns"`:
+ * their cell falls back to Raycast's `fileIcon`, and a composite leaves a gap.
  */
 
 const plutilArgs = (appPath: string) => [

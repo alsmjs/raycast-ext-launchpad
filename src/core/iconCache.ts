@@ -7,7 +7,7 @@ export const MAX_ICON_CELLS = 9;
  * Bump to invalidate every cached composite at once, e.g. after changing the
  * layout constants or the cache location.
  */
-export const ICON_CACHE_VERSION = "v4-padded";
+export const ICON_CACHE_VERSION = "v5-app-icons";
 
 /** The apps that actually appear in a folder's composite icon. */
 export function iconSourcePaths(appPaths: string[]): string[] {
@@ -17,14 +17,17 @@ export function iconSourcePaths(appPaths: string[]): string[] {
 /**
  * Cache key for a folder's composite icon.
  *
- * Deliberately position-sensitive: the paths are joined in order, so reordering
+ * `iconKeys` are the `appIconKey`s of the apps drawn in it, so an app update
+ * that changes an icon also invalidates every folder showing it.
+ *
+ * Deliberately position-sensitive: the keys are joined in order, so reordering
  * the top nine apps produces a different key and the icon is rebuilt. That is
  * the point — the composite shows those apps in that arrangement.
  */
-export function folderIconKey(folderId: string, appPaths: string[]): string {
+export function folderIconKey(folderId: string, iconKeys: string[]): string {
   return crypto
     .createHash("md5")
-    .update(`${ICON_CACHE_VERSION}:${folderId}${iconSourcePaths(appPaths).join("|")}`)
+    .update(`${ICON_CACHE_VERSION}:${folderId}${iconKeys.slice(0, MAX_ICON_CELLS).join("|")}`)
     .digest("hex");
 }
 

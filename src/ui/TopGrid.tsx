@@ -1,5 +1,5 @@
 import { Action, ActionPanel, Grid, Icon } from "@raycast/api";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { unhideAll } from "../core/mutations";
 import { Scope } from "../core/types";
 import { logLaunch } from "../services/log";
@@ -17,6 +17,71 @@ export function TopGrid() {
   const [mode, setMode] = useState<Mode>("app");
   const selection = useSelection("uncategorized");
   const [selectedItemId, setSelectedItemId] = useState<string | undefined>();
+
+  // Moving the cursor re-renders this component, through `selectedItemId`. Handing
+  // React the same elements lets it skip every cell, ~100 of them with a full
+  // action panel each — including right after launch, when Raycast reports the
+  // first selection while it is still drawing icons.
+  const cells = useMemo(() => {
+    if (!config) return null;
+    return (
+      <>
+        {config.folders.length > 0 && (
+          <Grid.Section title="Folders">
+            {config.folders.map((folder) => (
+              <FolderItem
+                key={folder.id}
+                folder={folder}
+                mode={mode}
+                iconPath={folderIcons[folder.id]}
+                firstAppIconPath={folder.apps[0] && appIcons[folder.apps[0].path]}
+                // Entering a folder in Multi-Move moves the selection scope with it.
+                onOpen={selection.clear}
+              />
+            ))}
+          </Grid.Section>
+        )}
+
+        {config.uncategorized.length > 0 && (
+          <Grid.Section title="Apps">
+            {config.uncategorized.map((app) => (
+              <AppItem
+                key={app.bundleId}
+                app={app}
+                iconPath={appIcons[app.path]}
+                scope={TOP_LEVEL}
+                mode={mode}
+                config={config}
+                selection={selection}
+                onDone={() => {
+                  selection.clear();
+                  setMode("app");
+                }}
+              />
+            ))}
+          </Grid.Section>
+        )}
+
+        {config.hidden.length > 0 && (
+          <Grid.Section title="">
+            <Grid.Item
+              id="hidden"
+              title={`${config.hidden.length} hidden ${config.hidden.length === 1 ? "app" : "apps"}`}
+              content={Icon.Eye}
+              actions={
+                <ActionPanel>
+                  <Action title="Unhide All" icon={Icon.Eye} onAction={() => mutate(unhideAll)} />
+                  <GlobalActions />
+                </ActionPanel>
+              }
+            />
+          </Grid.Section>
+        )}
+
+        {config.folders.length === 0 && config.uncategorized.length === 0 && <Grid.EmptyView title="No apps yet" />}
+      </>
+    );
+  }, [config, folderIcons, appIcons, mode, selection]);
 
   if (loadError) {
     return (
@@ -77,59 +142,7 @@ export function TopGrid() {
         </ActionPanel>
       }
     >
-      {config.folders.length > 0 && (
-        <Grid.Section title="Folders">
-          {config.folders.map((folder) => (
-            <FolderItem
-              key={folder.id}
-              folder={folder}
-              mode={mode}
-              iconPath={folderIcons[folder.id]}
-              firstAppIconPath={folder.apps[0] && appIcons[folder.apps[0].path]}
-              // Entering a folder in Multi-Move moves the selection scope with it.
-              onOpen={selection.clear}
-            />
-          ))}
-        </Grid.Section>
-      )}
-
-      {config.uncategorized.length > 0 && (
-        <Grid.Section title="Apps">
-          {config.uncategorized.map((app) => (
-            <AppItem
-              key={app.bundleId}
-              app={app}
-              iconPath={appIcons[app.path]}
-              scope={TOP_LEVEL}
-              mode={mode}
-              config={config}
-              selection={selection}
-              onDone={() => {
-                selection.clear();
-                setMode("app");
-              }}
-            />
-          ))}
-        </Grid.Section>
-      )}
-
-      {config.hidden.length > 0 && (
-        <Grid.Section title="">
-          <Grid.Item
-            id="hidden"
-            title={`${config.hidden.length} hidden ${config.hidden.length === 1 ? "app" : "apps"}`}
-            content={Icon.Eye}
-            actions={
-              <ActionPanel>
-                <Action title="Unhide All" icon={Icon.Eye} onAction={() => mutate(unhideAll)} />
-                <GlobalActions />
-              </ActionPanel>
-            }
-          />
-        </Grid.Section>
-      )}
-
-      {config.folders.length === 0 && config.uncategorized.length === 0 && <Grid.EmptyView title="No apps yet" />}
+      {cells}
     </Grid>
   );
 }

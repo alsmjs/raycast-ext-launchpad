@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Grid, Icon, Keyboard, showHUD, showToast, Toast, useNavigation } from "@raycast/api";
 import { newId } from "../core/id";
 import { createFolder, hideApps, moveApps, reorderApp, toggleSystemProxyInjection } from "../core/mutations";
-import { proxyEnv } from "../core/proxy";
+import { describeProxyEnv, proxyEnv } from "../core/proxy";
 import { AppEntry, isOverrideActive, LaunchpadConfig, Scope } from "../core/types";
 import { launchApp, quitAndRelaunch, readSystemProxy } from "../services/launcher";
 import { mutate } from "../store";
@@ -307,6 +307,6 @@ async function toggleProxyInjection(app: AppEntry, currentlyOn: boolean): Promis
   await showToast({
     style: Toast.Style.Success,
     title: "System proxy injection enabled",
-    message: `HTTPS_PROXY=${env.HTTPS_PROXY}`,
+    message: describeProxyEnv(env),
   });
 }

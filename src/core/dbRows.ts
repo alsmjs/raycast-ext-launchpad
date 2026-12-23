@@ -1,4 +1,4 @@
-import { InstalledApp } from "./sync";
+import { InstalledApp, toEntry } from "./sync";
 import { AppEntry, Folder, LaunchpadConfig } from "./types";
 
 /**
@@ -38,12 +38,6 @@ export function parseDbRows(raw: string): RawDbRow[] {
       };
     })
     .filter((row) => row.bundleId !== "");
-}
-
-function toEntry(app: InstalledApp): AppEntry {
-  const entry: AppEntry = { bundleId: app.bundleId, name: app.localizedName || app.name, path: app.path };
-  if (app.name && app.name !== entry.name) entry.systemName = app.name;
-  return entry;
 }
 
 /**

@@ -4,7 +4,7 @@ Deferred work and thin spots in verification. Read this when picking up new work
 on the extension; it is deliberately **not** in `CLAUDE.md`, which is
 auto-loaded every session and reserved for rules that constrain edits.
 
-Last reviewed: 2026-10-07 (after the move to Raycast 2).
+Last reviewed: 2026-12-24 (after a full code review).
 
 ## Deliberately deferred features
 
@@ -28,17 +28,18 @@ Not known to be broken — just never exercised, so treat with suspicion if
 something looks wrong nearby.
 
 - **The load-error screen and its Try Again action.** Only reachable when a
-  first run can't read the installed apps (`getApplications()` or LocalStorage
-  throwing), which didn't happen during development. The logic is small, but
-  the screen itself has never been rendered.
+  first run can't read the installed apps (`getApplications()` throwing or
+  returning nothing, or LocalStorage throwing), which didn't happen during
+  development. It renders in a simulation with a stubbed Raycast API, never yet
+  in Raycast itself.
 - **Whether `getApplications()` actually returns stale paths.** LaunchServices
   on the dev machine holds registrations for apps in `~/.Trash` and superseded
   self-updates, and `mdls` provably aborts on such a path. Whether Raycast's
   `getApplications()` passes them through or filters them itself is unknown —
   the existence check in `listInstalled` makes the answer not matter.
-
 - **First-run import, live in the extension.** `services/launchpadDb.ts` →
-  `core/dbRows.ts` has only ever run via unit tests and via `sqlite3` by hand.
+  `core/dbRows.ts` has run via unit tests and, outside Raycast, against the dev
+  machine's real Launchpad DB (77 apps, 5 folders in the right order).
   Exercising it for real means clearing the extension's LocalStorage, which
   would discard the maintainer's own layout. Left for whoever forks the
   extension and gets a genuine first run.

@@ -27,22 +27,31 @@ function cacheDir(): string {
   return join(environment.supportPath, "app-icons");
 }
 
-/** Null when the bundle (or its Info.plist) is gone. */
-function cachePath(appPath: string): string | null {
+/** Identifies the icon of this exact build of the app. Null when the bundle (or its Info.plist) is gone. */
+export function currentIconKey(appPath: string): string | null {
   try {
-    const mtime = statSync(join(appPath, "Contents/Info.plist")).mtimeMs;
-    return join(cacheDir(), `${appIconKey(appPath, mtime)}.png`);
+    return appIconKey(appPath, statSync(join(appPath, "Contents/Info.plist")).mtimeMs);
   } catch {
     return null;
   }
+}
+
+function cachePath(appPath: string): string | null {
+  const key = currentIconKey(appPath);
+  return key && join(cacheDir(), `${key}.png`);
+}
+
+export function cachedAppIcon(appPath: string): string | null {
+  const path = cachePath(appPath);
+  return path && existsSync(path) ? path : null;
 }
 
 /** appPath → cached PNG, for every app that already has one. No subprocesses. */
 export function lookupAppIcons(appPaths: Iterable<string>): Record<string, string> {
   const icons: Record<string, string> = {};
   for (const appPath of appPaths) {
-    const path = cachePath(appPath);
-    if (path && existsSync(path)) icons[appPath] = path;
+    const path = cachedAppIcon(appPath);
+    if (path) icons[appPath] = path;
   }
   return icons;
 }

@@ -18,7 +18,7 @@ A Raycast extension replacing macOS Launchpad (removed in macOS 26 Tahoe). Brows
 
 ## Install
 
-### From source (until published to the Raycast Store)
+Needs Raycast 2 on macOS and Node.js 22.22.2 or later (`node -v`).
 
 ```bash
 git clone https://github.com/alsmjs/raycast-ext-launchpad.git
@@ -27,9 +27,17 @@ npm install
 npm run dev
 ```
 
-`npm run dev` requires Raycast to be running. It imports the extension into Raycast and enables hot-reload. Stop with `Ctrl+C` — the extension stays installed.
+`npm run dev` requires Raycast to be running. It builds the extension and adds it to Raycast. Once it prints `built extension successfully`, stop it with `Ctrl+C` — the extension stays installed. The extension is distributed as source only; it is not in the Raycast Store.
 
-To produce a build for the Raycast Store: `npm run build`.
+### Update
+
+It doesn't update itself. In the same folder:
+
+```bash
+git pull && npm install && npm run dev
+```
+
+If the extension stops working after a Raycast update, updating it is the first thing to try.
 
 ## Usage
 

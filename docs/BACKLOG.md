@@ -18,6 +18,9 @@ oversights. Reopen only if the need actually shows up.
 - **Per-app unhide.** Only "Unhide All" exists. Adding per-app unhide means a
   browsable hidden-apps screen. The hidden bucket is intended as a
   set-and-forget dump for clutter, so the UI cost has not been worth it.
+- **Diagnosing proxy injection.** Warnings for a running app, a missing proxy or
+  a PAC script, and a Quit & Relaunch button, were built and removed: the
+  messages are too small to help, and simple and smooth matters more.
 - **Grid columns as a preference.** `columns={8}` is hardcoded. Making it
   configurable drags in the whole `preferences` manifest mechanism for something
   that would be changed once.
@@ -48,10 +51,6 @@ something looks wrong nearby.
   its own `Default` group or on a group-less page (31 of 77 apps on the dev
   machine), and an earlier version treated "appeared in the DB" as "placed",
   dropping every one of them. `core/dbRows.test.ts` pins it.
-- **Quit & Relaunch.** The "already running — proxy not injected" toast is
-  confirmed. The click-through — AppleScript quit, `lsappinfo` polling, the 6s
-  timeout, then relaunch — has had at most one manual run and no automated
-  coverage.
 - **Multi-Move item appearance.** Selected items switched from a `subtitle`
   ("✓ selected") to `accessory={{ icon: Icon.CheckCircle }}`, which has not been
   looked at since the grid moved to `Grid.Inset.Zero`.

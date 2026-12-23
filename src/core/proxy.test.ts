@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeProxyEnv, parseScutilProxy, proxyEnv } from "./proxy";
+import { parseScutilProxy, proxyEnv } from "./proxy";
 
 /** Verbatim `scutil --proxy` output from the dev machine (Surge, HTTP+HTTPS+SOCKS). */
 const FULL = `<dictionary> {
@@ -57,12 +57,12 @@ describe("parseScutilProxy", () => {
     expect(parseScutilProxy(raw)).toEqual({});
   });
 
-  it("flags a PAC script rather than silently injecting nothing", () => {
+  it("injects nothing for a PAC script", () => {
     const raw = `<dictionary> {
   ProxyAutoConfigEnable : 1
   ProxyAutoConfigURLString : http://example.com/proxy.pac
 }`;
-    expect(parseScutilProxy(raw)).toEqual({ pacOnly: true });
+    expect(parseScutilProxy(raw)).toEqual({});
   });
 
   it("falls back to the HTTP proxy for HTTPS when only HTTP is set", () => {
@@ -144,22 +144,7 @@ describe("proxyEnv", () => {
     });
   });
 
-  it("yields nothing for an empty or PAC-only proxy", () => {
+  it("yields nothing without a proxy", () => {
     expect(proxyEnv({})).toEqual({});
-    expect(proxyEnv({ pacOnly: true })).toEqual({});
-  });
-});
-
-describe("describeProxyEnv", () => {
-  it("names all three variables", () => {
-    expect(describeProxyEnv(proxyEnv(parseScutilProxy(FULL)))).toBe(
-      "HTTP(S)_PROXY=http://127.0.0.1:6152 · NO_PROXY: 4 exceptions",
-    );
-  });
-
-  it("spells out differing proxies and leaves NO_PROXY out when it isn't injected", () => {
-    expect(describeProxyEnv({ HTTPS_PROXY: "http://a:1", HTTP_PROXY: "http://b:2" })).toBe(
-      "HTTPS_PROXY=http://a:1 · HTTP_PROXY=http://b:2",
-    );
   });
 });

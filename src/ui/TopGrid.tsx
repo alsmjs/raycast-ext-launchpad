@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Grid, Icon } from "@raycast/api";
+import { Action, ActionPanel, confirmAlert, Grid, Icon } from "@raycast/api";
 import { useMemo, useState } from "react";
 import { unhideAll } from "../core/mutations";
 import { Scope } from "../core/types";
@@ -7,7 +7,7 @@ import { mutate, retryLaunchpad, useLaunchpad } from "../store";
 import { AppItem } from "./AppItem";
 import { FolderItem } from "./FolderItem";
 import { GlobalActions } from "./GlobalActions";
-import { Mode } from "./mode";
+import { Mode, pluralizeApps } from "./mode";
 import { useSelection } from "./useSelection";
 
 const TOP_LEVEL: Scope = { kind: "uncategorized" };
@@ -70,7 +70,7 @@ export function TopGrid() {
               content={Icon.Eye}
               actions={
                 <ActionPanel>
-                  <Action title="Unhide All" icon={Icon.Eye} onAction={() => mutate(unhideAll)} />
+                  <Action title="Unhide All" icon={Icon.Eye} onAction={() => confirmUnhideAll(config.hidden.length)} />
                   <GlobalActions />
                 </ActionPanel>
               }
@@ -145,4 +145,15 @@ export function TopGrid() {
       {cells}
     </Grid>
   );
+}
+
+/** Hiding them again would have to be done one by one, so ask first. */
+async function confirmUnhideAll(count: number): Promise<void> {
+  const confirmed = await confirmAlert({
+    title: `Unhide ${pluralizeApps(count)}?`,
+    message: "This empties the hidden list.",
+    icon: Icon.Eye,
+    primaryAction: { title: "Unhide All" },
+  });
+  if (confirmed) mutate(unhideAll);
 }

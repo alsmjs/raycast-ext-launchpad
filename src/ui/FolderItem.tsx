@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Grid, Icon, Image, Keyboard, useNavigation } from "@raycast/api";
+import { Action, ActionPanel, Alert, confirmAlert, Grid, Icon, Image, Keyboard, useNavigation } from "@raycast/api";
 import { newId } from "../core/id";
 import { createFolder, deleteFolder, moveFolder, renameFolder } from "../core/mutations";
 import { Folder } from "../core/types";
@@ -80,7 +80,7 @@ export function FolderItem({
                   icon={Icon.Trash}
                   style={Action.Style.Destructive}
                   shortcut={{ modifiers: ["ctrl"], key: "x" }}
-                  onAction={() => mutate((c) => deleteFolder(c, folder.id))}
+                  onAction={() => confirmDelete(folder)}
                 />
                 <Action
                   title="Create New Folder"
@@ -103,6 +103,19 @@ export function FolderItem({
       }
     />
   );
+}
+
+/** There is no undo, so ask first, unless the folder is empty. */
+async function confirmDelete(folder: Folder): Promise<void> {
+  const confirmed =
+    folder.apps.length === 0 ||
+    (await confirmAlert({
+      title: `Delete “${folder.name}”?`,
+      message: `${pluralizeApps(folder.apps.length)} will move to the top level.`,
+      icon: Icon.Trash,
+      primaryAction: { title: "Delete", style: Alert.ActionStyle.Destructive },
+    }));
+  if (confirmed) mutate((c) => deleteFolder(c, folder.id));
 }
 
 /**

@@ -7,7 +7,7 @@ import { buildMissingAppIcons, lookupAppIcons, pruneAppIcons } from "./services/
 import { currentScanSignature, listInstalled } from "./services/applications";
 import { buildFolderIcon, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
 import { importLayout } from "./services/launchpadDb";
-import { markLaunch, pruneLog } from "./services/log";
+import { log, markLaunch, pruneLog } from "./services/log";
 import { loadConfig, loadScanState, saveConfig, saveScanState } from "./services/storage";
 import { timed } from "./services/proc";
 
@@ -134,9 +134,7 @@ export function mutate(update: (config: LaunchpadConfig) => LaunchpadConfig): vo
 
   setState({ config: next, folderIcons: computeFolderIconsSync(next.folders) });
 
-  saveConfig(next).catch(() =>
-    showToast({ style: Toast.Style.Failure, title: "Failed to save — changes will be lost on restart" }),
-  );
+  saveConfig(next).catch(() => showToast({ style: Toast.Style.Failure, title: "Layout not saved" }));
 }
 
 // ── Startup ────────────────────────────────────────────────────────────────
@@ -181,9 +179,8 @@ async function bootstrap(): Promise<void> {
         appIcons: lookupAppIcons(allAppPaths(cached)),
       });
       markLaunch("list");
-      await syncIfStale().catch((error) =>
-        showToast({ style: Toast.Style.Failure, title: "Couldn't check for new apps", message: errorMessage(error) }),
-      );
+      // Logged only: nothing is lost, and the next launch tries again.
+      await syncIfStale().catch((error) => log(`scan failed: ${errorMessage(error)}`));
     } else {
       // First ever launch: import the layout from the real Launchpad database.
       const installed = await listInstalled();

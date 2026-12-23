@@ -51,9 +51,6 @@ something looks wrong nearby.
   its own `Default` group or on a group-less page (31 of 77 apps on the dev
   machine), and an earlier version treated "appeared in the DB" as "placed",
   dropping every one of them. `core/dbRows.test.ts` pins it.
-- **Multi-Move item appearance.** Selected items switched from a `subtitle`
-  ("✓ selected") to `accessory={{ icon: Icon.CheckCircle }}`, which has not been
-  looked at since the grid moved to `Grid.Inset.Zero`.
 
 ## Known gaps in coverage
 

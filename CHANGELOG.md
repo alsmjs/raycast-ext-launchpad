@@ -25,8 +25,8 @@
 - **Opening the extension no longer re-scans the system every time.** A fingerprint of the application directories decides whether a scan is needed; unchanged means no `getApplications()`, no `mdls`, no write.
 - **Folder icons are cached in the extension's support directory** instead of the temp directory, so they survive reboots. Orphaned composites are swept on startup.
 - Grid items no longer use an inset. Raycast aligns a title to the cell edge while an inset pulls the icon inward, so the inset was showing up as the name sitting visibly left of its icon. Folder composites carry their own margin instead, keeping their previous proportions.
-- Upgraded to `@raycast/api` 2.6.3.
-- Rewritten around a single external store with a pure, unit-tested core (95 tests). ESLint and Prettier are now actually installed and enforced.
+- Upgraded to `@raycast/api` 2.18.1.
+- Rewritten around a single external store with a pure, unit-tested core (101 tests). ESLint and Prettier are now actually installed and enforced.
 
 ## [Initial Release] - {PR_MERGE_DATE}
 

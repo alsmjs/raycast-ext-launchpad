@@ -39,6 +39,13 @@ This is the tie-breaker for every design decision here. It is a deliberate set o
 | **Cache rebuilds** | An occasional perceptible hitch is acceptable and understood. Frequent small ones are not. |
 | **General** | Precision first. **No unnecessary async work.** A synchronous `execFileSync` on the render path is the right call when it buys interaction certainty. |
 
+### Messages
+
+- A toast or HUD confirms an action. It doesn't diagnose: no warnings about a running app, a missing proxy or a PAC script.
+- Never query system state just to word a message.
+- Interrupt (`confirmAlert`) only before something that can't be undone: deleting a non-empty folder, Unhide All.
+- Failures the user didn't ask about and that retry by themselves, such as the background scan, go to the log only.
+
 ## Architecture
 
 Three layers, split by side-effect boundary — which is also the testability boundary.
@@ -168,7 +175,7 @@ This is why there is no `plutil`-based `CFBundleExecutable` resolution and no `d
 
 ### The trap
 
-**`open --env` does nothing for an app that is already running — and still exits 0.** The message goes to stderr only. So `services/launcher.ts` checks up front with `lsappinfo info -only pid -app <bundleId>` and returns `"already-running"`; the UI activates the app anyway and offers **Quit & Relaunch**.
+**`open --env` does nothing for an app that is already running — and still exits 0.** The message goes to stderr only. So `services/launcher.ts` checks up front with `lsappinfo find bundleid=<bundleId>` and only activates a running app. `lsappinfo info -app` won't do: it prints nothing when several processes share the bundle id (Docker), which reads as "not running".
 
 Do not use `pgrep -f` for this: BSD `pgrep` does not honour a `^` anchor, and unanchored it matches our own command line.
 
@@ -176,7 +183,7 @@ Do not use `pgrep -f` for this: BSD `pgrep` does not honour a `^` anchor, and un
 
 `scutil --proxy`, parsed by `core/proxy.ts`, read fresh on every launch — **never cached**. It is a sub-millisecond local query, and toggling a proxy is routine; a stale value would produce a symptom nobody could trace back to here.
 
-Deliberate behaviours: nothing is injected when no proxy is enabled (a blank value is worse than none — the app would believe a proxy exists and fail); SOCKS-only is **not** degraded into `ALL_PROXY` (support varies too much between HTTP clients); a PAC script is reported as `pacOnly` and surfaced in the UI rather than silently ignored; exceptions written `*.x` are passed on as `.x`, because reqwest accepts no wildcard except a lone `*` (Go takes both forms).
+Deliberate behaviours: nothing is injected when no proxy is enabled (a blank value is worse than none — the app would believe a proxy exists and fail); SOCKS-only is **not** degraded into `ALL_PROXY` (support varies too much between HTTP clients); a PAC script injects nothing, since it can't be reduced to one host:port; exceptions written `*.x` are passed on as `.x`, because reqwest accepts no wildcard except a lone `*` (Go takes both forms).
 
 `NO_PROXY` is injected along with the proxy, from the system's exceptions list. Without it `localhost` goes through the proxy as well: measured with curl, Surge sent it to a remote node and answered 503.
 
@@ -184,7 +191,7 @@ Deliberate behaviours: nothing is injected when no proxy is enabled (a blank val
 
 `⌘⇧P` toggles `Enable / Disable System Proxy Injection` on the highlighted app. `⌘P` is unavailable — Raycast reserves it for the search-bar dropdown.
 
-Enabling with no usable proxy **still enables** (the user may be about to start theirs) but shows a loud Failure toast naming what was actually found. The success toast names every injected variable (`describeProxyEnv`). Apps with an active override are marked with a `🌐 ` **title prefix** — no extra render node, no change to cell height, and Raycast still substring-matches the name.
+Only the toggle is stored, never the address, so the toast names the variables and shows no address: one would read as if it had been saved. Raycast cuts title and message off at ~70 characters together. Apps with an active override are marked with a `🌐 ` **title prefix** — no extra render node, no change to cell height, and Raycast still substring-matches the name.
 
 There is no Form for custom `KEY=VALUE` variables yet; `LaunchOverride.env` exists in the model and is honoured by the launcher.
 

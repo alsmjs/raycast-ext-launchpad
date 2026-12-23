@@ -85,7 +85,7 @@ After first launch the layout lives in Raycast's `LocalStorage`. The macOS DB is
 
 macOS hands an app launched through LaunchServices the *system* environment, which is why `open()` can't pass anything in. The `open(1)` CLI can, via `--env`, so an app with injection enabled is launched that way with `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` (the system's proxy exceptions) read live from `scutil --proxy`. Nothing is injected when no proxy is configured, and SOCKS-only setups are left alone.
 
-Environment variables only apply when a process starts, so enabling injection for an app that is already running has no effect — the extension detects this and offers to quit and relaunch it rather than pretending otherwise.
+Environment variables only apply when a process starts, so enabling injection for an app that is already running has no effect until you restart it. The same goes for a changed proxy port: an app that is already open keeps the old one until you quit it and open it from Launchpad again.
 
 ## Constraints
 

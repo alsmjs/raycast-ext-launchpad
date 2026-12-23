@@ -21,14 +21,12 @@ import { BIN, run, runAsync } from "./proc";
  */
 
 export type LaunchOutcome =
-  /** Opened normally; nothing was injected (either nothing to inject, or a fallback). */
+  /** Opened or activated without injecting: nothing to inject, already running, or a fallback. */
   | "plain"
-  /** Opened with the requested environment. */
-  | "injected"
-  /** Already running, so it was just activated — the environment could not apply. */
-  | "already-running";
+  /** Started with the requested environment. */
+  | "injected";
 
-export function readSystemProxy(): SystemProxy {
+function readSystemProxy(): SystemProxy {
   // A local SCDynamicStore query, sub-millisecond. Deliberately not cached:
   // toggling a proxy is routine, and a stale value would produce a bug that is
   // near-impossible to reason about from the symptom.
@@ -37,11 +35,13 @@ export function readSystemProxy(): SystemProxy {
 }
 
 function isRunning(bundleId: string): boolean {
-  // Prints `"pid"=1234` when running, nothing when not.
+  // Prints an `ASN:…` per match, nothing when not running. `find`, not
+  // `info -app`: that one prints nothing as soon as two processes share the
+  // bundle id, as Docker's do.
   // (`pgrep -f` is not an option: BSD pgrep doesn't honour a `^` anchor, and
   // unanchored it matches our own command line.)
-  const out = run(BIN.lsappinfo, ["info", "-only", "pid", "-app", bundleId], 2000);
-  return out !== null && /"pid"\s*=\s*\d+/.test(out);
+  const out = run(BIN.lsappinfo, ["find", `bundleid=${bundleId}`], 2000);
+  return out !== null && out.includes("ASN:");
 }
 
 /**
@@ -64,15 +64,11 @@ function overrideEnv(override: LaunchOverride | undefined): Record<string, strin
 export async function launchApp(app: AppEntry, override?: LaunchOverride): Promise<LaunchOutcome> {
   const env = overrideEnv(override);
 
-  // No override configured → the original code path, byte for byte.
-  if (!env) {
+  // A running app is only activated. Not worth a warning: it usually has the
+  // environment already, from when it was opened here.
+  if (!env || isRunning(app.bundleId)) {
     await open(app.path);
     return "plain";
-  }
-
-  if (isRunning(app.bundleId)) {
-    await open(app.path); // activate the existing window; the caller explains why
-    return "already-running";
   }
 
   const args = Object.entries(env).flatMap(([key, value]) => ["--env", `${key}=${value}`]);
@@ -82,28 +78,4 @@ export async function launchApp(app: AppEntry, override?: LaunchOverride): Promi
     return "plain";
   }
   return "injected";
-}
-
-const QUIT_POLL_MS = 150;
-const QUIT_TIMEOUT_MS = 6000;
-
-/**
- * Quit the app, wait for it to actually go, then launch it with the
- * environment. Needed because injection only happens at process start.
- */
-export async function quitAndRelaunch(
-  app: AppEntry,
-  override: LaunchOverride | undefined,
-): Promise<LaunchOutcome | "quit-failed"> {
-  // Bundle IDs are dotted identifiers; anything else has no business being
-  // interpolated into an AppleScript string.
-  if (!/^[A-Za-z0-9.\-_]+$/.test(app.bundleId)) return "quit-failed";
-  await runAsync(BIN.osascript, ["-e", `tell application id "${app.bundleId}" to quit`], QUIT_TIMEOUT_MS);
-
-  const deadline = Date.now() + QUIT_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (!isRunning(app.bundleId)) return launchApp(app, override);
-    await new Promise((resolve) => setTimeout(resolve, QUIT_POLL_MS));
-  }
-  return "quit-failed";
 }

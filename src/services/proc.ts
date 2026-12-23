@@ -27,7 +27,6 @@ export const BIN = {
   lsappinfo: "/usr/bin/lsappinfo",
   mdls: "/usr/bin/mdls",
   open: "/usr/bin/open",
-  osascript: "/usr/bin/osascript",
   plutil: "/usr/bin/plutil",
   scutil: "/usr/sbin/scutil",
   sips: "/usr/bin/sips",

@@ -16,12 +16,6 @@ export interface SystemProxy {
   httpUrl?: string;
   /** Value for NO_PROXY, comma-separated. */
   noProxy?: string;
-  /**
-   * The system is on a PAC script, which can't be reduced to a single
-   * host:port. Callers must say so out loud rather than silently injecting
-   * nothing.
-   */
-  pacOnly?: boolean;
 }
 
 /**
@@ -54,12 +48,10 @@ export function parseScutilProxy(raw: string): SystemProxy {
   const httpsUrl = build("HTTPSEnable", "HTTPSProxy", "HTTPSPort");
   const httpUrl = build("HTTPEnable", "HTTPProxy", "HTTPPort");
 
-  if (!httpsUrl && !httpUrl) {
-    // SOCKS is deliberately not degraded into HTTPS_PROXY: ALL_PROXY=socks5://
-    // support varies wildly between HTTP clients, so claiming success would be
-    // a lie for a good share of apps.
-    return pick("ProxyAutoConfigEnable") === "1" ? { pacOnly: true } : {};
-  }
+  // SOCKS is deliberately not degraded into HTTPS_PROXY: ALL_PROXY=socks5://
+  // support varies wildly between HTTP clients. A PAC script can't be reduced to
+  // a single host:port at all.
+  if (!httpsUrl && !httpUrl) return {};
 
   const result: SystemProxy = {
     // An HTTP proxy tunnels https:// fine via CONNECT, so either one can stand
@@ -94,18 +86,4 @@ export function proxyEnv(proxy: SystemProxy): Record<string, string> {
   // Without it `localhost` goes to the proxy too, which may forward it to a remote node.
   if (proxy.noProxy) env.NO_PROXY = proxy.noProxy;
   return env;
-}
-
-/** Names every variable `proxyEnv` injects, short enough for a toast. */
-export function describeProxyEnv(env: Record<string, string>): string {
-  const { HTTPS_PROXY, HTTP_PROXY, NO_PROXY } = env;
-  const parts =
-    HTTPS_PROXY === HTTP_PROXY
-      ? [`HTTP(S)_PROXY=${HTTPS_PROXY}`]
-      : [`HTTPS_PROXY=${HTTPS_PROXY}`, `HTTP_PROXY=${HTTP_PROXY}`];
-  if (NO_PROXY) {
-    const count = NO_PROXY.split(",").length;
-    parts.push(`NO_PROXY: ${count} ${count === 1 ? "exception" : "exceptions"}`);
-  }
-  return parts.join(" · ");
 }

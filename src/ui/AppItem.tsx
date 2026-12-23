@@ -1,9 +1,8 @@
-import { Action, ActionPanel, Grid, Icon, Keyboard, showHUD, showToast, Toast, useNavigation } from "@raycast/api";
+import { Action, ActionPanel, Grid, Icon, Keyboard, showHUD, showToast, useNavigation } from "@raycast/api";
 import { newId } from "../core/id";
 import { createFolder, hideApps, moveApps, reorderApp, toggleSystemProxyInjection } from "../core/mutations";
-import { describeProxyEnv, proxyEnv } from "../core/proxy";
 import { AppEntry, isOverrideActive, LaunchpadConfig, Scope } from "../core/types";
-import { launchApp, quitAndRelaunch, readSystemProxy } from "../services/launcher";
+import { launchApp } from "../services/launcher";
 import { mutate } from "../store";
 import { FolderNameForm } from "./FolderNameForm";
 import { GlobalActions } from "./GlobalActions";
@@ -236,77 +235,16 @@ function MultiMoveActions({
 async function launch(app: AppEntry, config: LaunchpadConfig): Promise<void> {
   const override = config.launchOverrides[app.bundleId];
   const outcome = await launchApp(app, override);
-  const injectedWhat = override?.injectSystemProxy ? "system proxy" : "custom environment";
-
-  if (outcome !== "already-running") {
-    await showHUD(outcome === "injected" ? `Opened ${app.name} with ${injectedWhat}` : `Opened ${app.name}`);
-    return;
-  }
-
-  // `open --env` silently does nothing for a running app (and still exits 0), so
-  // say so rather than letting the user believe the proxy took effect. A Toast
-  // rather than a HUD because it keeps the window open for the follow-up action.
-  await showToast({
-    style: Toast.Style.Failure,
-    title: `${app.name} is already running`,
-    message: "Environment variables only apply at launch",
-    primaryAction: {
-      title: "Quit & Relaunch",
-      onAction: async (toast) => {
-        toast.style = Toast.Style.Animated;
-        toast.title = `Relaunching ${app.name}…`;
-        toast.message = undefined;
-
-        const result = await quitAndRelaunch(app, override);
-        if (result === "quit-failed") {
-          toast.style = Toast.Style.Failure;
-          toast.title = `${app.name} didn't quit`;
-          toast.message = "Quit it manually, then open it again";
-        } else {
-          toast.hide();
-          await showHUD(`Opened ${app.name} with ${injectedWhat}`);
-        }
-      },
-    },
-  });
+  const injected = override?.injectSystemProxy ? "system proxy" : "custom environment";
+  await showHUD(outcome === "injected" ? `Opened ${app.name} with ${injected}` : `Opened ${app.name}`);
 }
 
-/**
- * Enabling always succeeds, even with no usable proxy configured — the user may
- * well be about to start theirs. What must not happen is enabling it *silently*
- * in that state, so the warning is loud and names what was actually found.
- */
-async function toggleProxyInjection(app: AppEntry, currentlyOn: boolean): Promise<void> {
+/** Confirms the toggle and nothing more: no checks for a running app or a missing proxy. */
+async function toggleProxyInjection(app: AppEntry, wasOn: boolean): Promise<void> {
   mutate((c) => toggleSystemProxyInjection(c, app.bundleId));
-
-  if (currentlyOn) {
-    await showToast({ style: Toast.Style.Success, title: "System proxy injection disabled" });
-    return;
-  }
-
-  const proxy = readSystemProxy();
-  if (proxy.pacOnly) {
-    await showToast({
-      style: Toast.Style.Failure,
-      title: "Enabled, but nothing to inject",
-      message: "The system uses a PAC script, which can't be reduced to a host:port",
-    });
-    return;
-  }
-
-  const env = proxyEnv(proxy);
-  if (!env.HTTPS_PROXY) {
-    await showToast({
-      style: Toast.Style.Failure,
-      title: "Enabled, but nothing to inject",
-      message: "No system HTTP or HTTPS proxy is configured",
-    });
-    return;
-  }
-
-  await showToast({
-    style: Toast.Style.Success,
-    title: "System proxy injection enabled",
-    message: describeProxyEnv(env),
-  });
+  await showToast(
+    wasOn
+      ? { title: "Proxy injection disabled" }
+      : { title: "Proxy injection enabled", message: "Sets HTTP(S)_PROXY, NO_PROXY when opened" },
+  );
 }

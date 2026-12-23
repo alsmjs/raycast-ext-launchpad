@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "child_process";
-import { environment } from "@raycast/api";
+import { log } from "./log";
 
 /**
  * Every subprocess in this extension goes through here.
@@ -44,21 +44,23 @@ export type BinPath = (typeof BIN)[keyof typeof BIN];
 const DEFAULT_TIMEOUT_MS = 5000;
 
 /**
- * Swallowing the reason is right in production and useless in development —
+ * The caller only gets `null`, so the reason has to be kept somewhere —
  * an ENOENT and a non-zero exit are the same `null` to the caller, and the
  * difference is exactly what you need when a feature silently does nothing.
+ *
+ * The code only, never the arguments or `error.message` (which repeats them):
+ * `open --env` carries user-supplied values, and this ends up in a file.
  */
-function logFailure(command: string, args: string[], error: unknown): void {
-  if (!environment.isDevelopment) return;
-  const reason = error instanceof Error ? error.message : String(error);
-  console.log(`[launchpad] ${command} ${args.join(" ")} failed: ${reason}`);
+function logFailure(command: string, error: unknown): void {
+  const { code, status, signal } = error as { code?: unknown; status?: unknown; signal?: unknown };
+  log(`${command} failed: ${code ?? status ?? signal ?? "unknown"}`);
 }
 
 export function run(command: BinPath, args: string[], timeout = DEFAULT_TIMEOUT_MS): string | null {
   try {
     return execFileSync(command, args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "ignore"] });
   } catch (error) {
-    logFailure(command, args, error);
+    logFailure(command, error);
     return null;
   }
 }
@@ -76,7 +78,7 @@ export function runKeepingPartialOutput(command: BinPath, args: string[], timeou
   try {
     return execFileSync(command, args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "ignore"] });
   } catch (error) {
-    logFailure(command, args, error);
+    logFailure(command, error);
     const stdout = (error as { stdout?: unknown }).stdout;
     return typeof stdout === "string" && stdout.length > 0 ? stdout : null;
   }
@@ -85,23 +87,22 @@ export function runKeepingPartialOutput(command: BinPath, args: string[], timeou
 export function runAsync(command: BinPath, args: string[], timeout = DEFAULT_TIMEOUT_MS): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(command, args, { encoding: "utf8", timeout }, (error, stdout) => {
-      if (error) logFailure(command, args, error);
+      if (error) logFailure(command, error);
       resolve(error ? null : stdout);
     });
   });
 }
 
 /**
- * Timing probe for the development build only. The hot path ("open the
- * extension → enter a folder → launch an app") is the thing this project
- * optimizes for, so it needs to be measurable rather than guessed at.
+ * Timing probe. The hot path ("open the extension → enter a folder → launch an
+ * app") is the thing this project optimizes for, so it needs to be measurable
+ * rather than guessed at.
  */
 export async function timed<T>(label: string, work: () => Promise<T>): Promise<T> {
-  if (!environment.isDevelopment) return work();
   const started = Date.now();
   try {
     return await work();
   } finally {
-    console.log(`[launchpad] ${label}: ${Date.now() - started}ms`);
+    log(`${label}: ${Date.now() - started}ms`);
   }
 }

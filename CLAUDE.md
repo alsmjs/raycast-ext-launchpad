@@ -63,7 +63,8 @@ src/
     id.ts                  crypto.randomUUID wrapper
 
   services/                side-effect boundary; one external dependency per file
-    proc.ts                execFile wrappers + BIN paths + dev timing/failure logs
+    proc.ts                execFile wrappers + BIN paths + timing/failure logs
+    log.ts                 launchpad.log in supportPath + per-launch timeline
     storage.ts             LocalStorage
     applications.ts        getApplications + localizedName + mdls fallback + fingerprint
     launchpadDb.ts         locate and query the system Launchpad DB
@@ -229,10 +230,20 @@ Everything shells out through `run` / `runAsync`: array arguments (no shell), a 
 
 `runKeepingPartialOutput` is the exception to all-or-nothing: for batch tools that fail part-way (see `mdls` above), it returns whatever reached stdout before a non-zero exit.
 
-`run`/`runAsync` log the failure reason when `environment.isDevelopment`. That is what makes an ENOENT distinguishable from a legitimately empty result; without it the bug above needed inference rather than a glance at the log.
+`run`/`runAsync` log the tool and its error code, never the arguments: `open --env` carries user values. That is what makes an ENOENT distinguishable from a legitimately empty result; without it the bug above needed inference rather than a glance at the log.
+
+## Launch Log (`services/log.ts`)
+
+`~/Library/Application Support/com.raycast.macos/extensions/launchpad/launchpad.log`. One `launch:` line per launch, in ms since our module started:
+
+- `config` — LocalStorage read. `list` — app list handed to React. `scan` — a re-scan started; its `mdls` batch blocks, so a `grid` after it is inflated.
+- `grid` — Raycast laid the grid out and reported the first selection. Icons are drawn **after** this, and nothing reports when.
+
+Time before our module starts is only in Raycast's own log (`~/Library/Logs/com.raycast.macos/raycast-x-*.log`, `Action performed: Launchpad: openCommand`).
 
 ## Raycast 2 Runtime
 
+- **Dev extensions miss the prewarmed worker pool** when any Store extension is installed: every launch logs `No Worker in pool`. Raycast Settings → Developer → "Use Node production environment" puts them on the pool, and also sets `environment.isDevelopment` to `false` and silences `console` (`dev.log`). Seen on 2.18.1.
 - Commands run as worker threads inside the shared **Raycast Backend** process. Each launch still gets a **fresh module instance** (verified with a probe: `started` was `false` on every launch, same pid), so module-level state in `store.ts` is per-session, as it always was.
 - The upgrade moved the old app's data into `~/Library/Application Support/.com.raycast.macos.backups/v1/`. LocalStorage (the layout) was migrated; `supportPath` contents were not, so folder composites rebuilt once on first launch. Expected, and covered by the cache-rebuild clause of the contract.
 - **`{ fileIcon }` renders blurry in a grid cell.** Verified side by side: the same app via `fileIcon` vs a PNG extracted from its `.icns` — the former visibly soft, the latter sharp. Hence `services/appIcon.ts` (below). Raycast's own root search shows icons too small to tell.

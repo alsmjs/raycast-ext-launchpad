@@ -7,6 +7,7 @@ import { buildMissingAppIcons, lookupAppIcons, pruneAppIcons } from "./services/
 import { currentScanSignature, listInstalled } from "./services/applications";
 import { buildFolderIcon, buildFolderIconSync, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
 import { importLayout } from "./services/launchpadDb";
+import { markLaunch, pruneLog } from "./services/log";
 import { loadConfig, loadScanState, saveConfig, saveScanState } from "./services/storage";
 import { timed } from "./services/proc";
 
@@ -170,6 +171,7 @@ function errorMessage(error: unknown): string {
 async function bootstrap(): Promise<void> {
   try {
     const cached = await loadConfig();
+    markLaunch("config");
 
     if (cached) {
       // Paint from cache first — no subprocesses, no LaunchServices — then
@@ -179,6 +181,7 @@ async function bootstrap(): Promise<void> {
         folderIcons: lookupFolderIcons(cached.folders),
         appIcons: lookupAppIcons(allAppPaths(cached)),
       });
+      markLaunch("list");
       await syncIfStale().catch((error) =>
         showToast({ style: Toast.Style.Failure, title: "Couldn't check for new apps", message: errorMessage(error) }),
       );
@@ -213,6 +216,7 @@ async function bootstrap(): Promise<void> {
     pruneIconCache(state.config.folders);
     pruneAppIcons(allAppPaths(state.config));
   }
+  pruneLog();
 }
 
 /**
@@ -294,6 +298,7 @@ export async function rescanApplications(): Promise<void> {
 
 async function runSync(signature: string): Promise<boolean> {
   if (!state.config) return false;
+  markLaunch("scan");
   setState({ isSyncing: true });
 
   try {

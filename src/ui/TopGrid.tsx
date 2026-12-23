@@ -2,6 +2,7 @@ import { Action, ActionPanel, Grid, Icon } from "@raycast/api";
 import { useState } from "react";
 import { unhideAll } from "../core/mutations";
 import { Scope } from "../core/types";
+import { logLaunch } from "../services/log";
 import { mutate, retryLaunchpad, useLaunchpad } from "../store";
 import { AppItem } from "./AppItem";
 import { FolderItem } from "./FolderItem";
@@ -49,7 +50,10 @@ export function TopGrid() {
       isLoading={isSyncing}
       // See FolderGrid: keeps the cursor on an app after a reorder.
       selectedItemId={selectedItemId}
-      onSelectionChange={(id) => setSelectedItemId(id ?? undefined)}
+      onSelectionChange={(id) => {
+        if (id) logLaunch();
+        setSelectedItemId(id ?? undefined);
+      }}
       navigationTitle={
         isMulti ? `Multi-Move${selection.count > 0 ? ` — ${selection.count} selected` : ""}` : "Launchpad"
       }

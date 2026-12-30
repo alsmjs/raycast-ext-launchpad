@@ -8,7 +8,7 @@ A Raycast extension replacing macOS Launchpad (removed in macOS 26 Tahoe). It di
 
 ## Documentation
 
-Always use Context7 when needing library/API documentation, code generation, setup or configuration steps — no explicit prompt required.
+Use Context7 for library/API behaviour, setup or configuration that you are about to rely on and haven't already confirmed in this repo — no explicit prompt required.
 
 **Scope of this file.** It is auto-loaded in full every session, so it holds only what constrains an edit: the interaction contract, the architecture map, the invariants, and the platform traps. That content has to be present *before* work starts — an agent that would think to go and read a separate pitfalls file is already an agent that wasn't going to make the mistake.
 
@@ -26,7 +26,7 @@ npm test         # vitest, src/core only
 
 `npm run dev` requires Raycast to be running. It imports the extension into Raycast and enables hot-reload. Errors surface in Raycast's developer overlay.
 
-**Keep `@raycast/api` in step with the Raycast app.** The CLI inside that package is what builds and registers a dev extension. After the move to the Raycast 2 desktop app the extension stopped working on the 2.2.1 package; upgrading to match the app (2.6.3 at the time) and re-running `npm run dev` brought it back with no source changes. The isolation isn't airtight — 2.2.1 still compiled cleanly, and its build was never launched by deeplink before the upgrade — but if the extension breaks after a Raycast update, matching the versions is the first thing to try.
+**Keep `@raycast/api` in step with the Raycast app.** The CLI inside that package is what builds and registers a dev extension, so a package older than the app can compile cleanly and still not work. If the extension breaks after a Raycast update, first match the versions and re-run `npm run dev`; the source may need no change.
 
 ## Performance & Interaction Contract
 
@@ -55,7 +55,7 @@ src/
   launchpad.tsx            command entry (thin; kicks off the load at module scope)
   store.ts                 single source of truth: external store + useSyncExternalStore
 
-  core/                    pure. No @raycast/api, no react, no fs. 100% unit-tested.
+  core/                    pure. No @raycast/api, no react, no fs. Unit-tested, except `id.ts`.
     types.ts               LaunchpadConfig / Folder / AppEntry / LaunchOverride / Scope
     mutations.ts           (config, args) => config
     sync.ts                mergeInstalled(config, installed) => config
@@ -73,7 +73,7 @@ src/
     proc.ts                execFile wrappers + BIN paths + timing/failure logs
     log.ts                 launchpad.log in supportPath + per-launch timeline
     storage.ts             LocalStorage
-    applications.ts        getApplications + localizedName + mdls fallback + fingerprint
+    applications.ts        getApplications + mdls names (localizedName is the fallback) + fingerprint
     launchpadDb.ts         locate and query the system Launchpad DB
     icns.ts                .icns → PNG via plutil + sips (shared by both icon caches)
     appIcon.ts             per-app high-res icons + disk cache (replaces fileIcon)
@@ -87,7 +87,7 @@ src/
 
 ## The Store (`src/store.ts`)
 
-**Why a module-level store rather than component state.** Raycast's `push()` stores the JSX element it was handed. A pushed screen therefore keeps the props it was created with and never re-renders when its parent's state moves — and a Context provider can't reach it either, because the navigation container renders it outside our tree. The previous design worked around this by having `FolderGrid` hold its own copy of the config and push the whole thing back up on every edit, which meant **a background sync landing while the user was inside a folder got silently reverted by their next action**.
+**Why a module-level store rather than component state.** Raycast's `push()` stores the JSX element it was handed. A pushed screen therefore keeps the props it was created with and never re-renders when its parent's state moves — and a Context provider can't reach it either, because the navigation container renders it outside our tree. Giving `FolderGrid` its own copy of the config to push back up on every edit is not a way around this: **a background sync landing while the user is inside a folder would be silently reverted by their next action**.
 
 An external store removes the whole class of bug: every screen reads the same state regardless of where it sits in the navigation stack.
 
@@ -98,26 +98,27 @@ An external store removes the whole class of bug: every screen reads the same st
 - `lookupFolderIcons(folders)` — cache hits only (`stat` + `existsSync`), zero subprocesses. Used on **first paint**.
 - `computeFolderIconsSync(folders)` — builds on a miss, blocking. Used whenever the config changes: **user mutations**, where it satisfies the "exact and instant" rule above, and **background sync**, so a folder whose apps changed never flashes the plain icon.
 
-Composites are drawn from the app-icon cache (`services/appIcon.ts`), so a rebuild spawns nothing unless an app isn't cached there: 19–36 ms measured, against 166–228 ms when every cell ran `plutil` + `sips`. The key covers the top nine apps' icon keys, so an app update invalidates the folder too. If any icon fails to convert, nothing is cached and the folder shows `Icon.Folder` until the next build.
+Composites are drawn from the app-icon cache (`services/appIcon.ts`), so a rebuild spawns nothing unless an app isn't cached there: 19–36 ms measured, against 166–228 ms when every cell ran `plutil` + `sips`. The key covers the top nine apps' icon keys, so an app update invalidates the folder too. If any icon fails to convert, nothing is cached and the folder shows its first app's icon until the next build.
 
 Both **REPLACE** the whole map rather than merging, so a folder that just lost its last app drops out and falls back to `Icon.Folder` on the next frame. `fillMissingIcons` runs **once per session**, at startup only, one folder at a time with input let through in between — rebuilding mid-edit would repaint cells underneath the user.
 
 ## Startup Path
 
-1. `loadConfig()` — LocalStorage read, `migrateConfig` normalizes it. Paint immediately via `lookupFolderIcons`.
+1. `loadConfig()` — LocalStorage read, `migrateConfig` normalizes it. Paint immediately via `lookupFolderIcons` and `lookupAppIcons`.
 2. `syncIfStale()` — **only re-scans when something actually changed** (below).
-3. `fillMissingIcons()` — composite builds for cold-cache folders.
-4. `pruneIconCache()` — sweep orphaned PNGs.
+3. `fillMissingAppIcons()` — extract uncached app icons. Before the folders, because composites are drawn from this cache.
+4. `fillMissingIcons()` — composite builds for cold-cache folders.
+5. `pruneIconCache()`, `pruneAppIcons()`, `pruneLog()` — sweep orphaned PNGs and an oversized log.
 
 First-ever launch instead imports from the system Launchpad DB.
 
 ### The change fingerprint (`core/appScan.ts` + `services/applications.ts`)
 
-Opening the extension used to run a full `getApplications()` plus an `mdls` batch every single time, even though installing an app happens once a week at most. Now a fingerprint of the app directories — `readdirSync` name lists plus directory mtimes, no subprocess, sub-millisecond — decides whether the scan is needed at all.
+A full `getApplications()` plus an `mdls` batch on every open would be wasted work: installing an app happens once a week at most. A fingerprint of the app directories — `readdirSync` name lists plus directory mtimes, no subprocess, sub-millisecond — decides whether the scan is needed at all.
 
 Both halves matter: mtime alone misses an in-place swap that preserves the timestamp; names alone miss a rename that keeps the same set.
 
-The fingerprint can't see apps installed outside the standard directories. Two escape hatches keep it honest: the **Rescan Applications** action (`⌘⇧R`, present in every action panel) and an unconditional full scan once every 24h. The fingerprint lives in its own LocalStorage key (`launchpad_appscan`) so a sync-only change doesn't rewrite the config blob.
+The fingerprint can't see apps installed outside the standard directories. Two escape hatches keep it honest: the **Rescan Applications** action (`⌘⇧R`, present in every cell's action panel except a folder's in Multi-Move) and an unconditional full scan once every 24h. The fingerprint lives in its own LocalStorage key (`launchpad_appscan`) so a sync-only change doesn't rewrite the config blob.
 
 ## Data Model (`src/core/types.ts`)
 
@@ -143,7 +144,7 @@ LaunchOverride { injectSystemProxy?, env? }
 
 `kMDItemDisplayName` is by definition what Finder and Launchpad display, so it is the source of truth and `localizedName` is only a fallback. The batch costs ~122ms for 101 apps and runs only when the directory fingerprint has moved, which is precisely what made the cheaper-but-wrong source pointless.
 
-**One missing path used to cost every name.** `mdls` given a path that doesn't exist prints an error *to stdout* at that position, stops processing the rest, and exits 1; treating the exit code as all-or-nothing dropped the whole batch and reverted the entire grid to English. LaunchServices keeps registrations for apps in the Trash, abandoned installers and superseded self-updates; Raycast 2 answers `getApplications()` from its own index, and whether that filters them is unknown. Hence two guards: `listInstalled` drops paths that aren't on disk (before dedupe, so a stale copy can't win over the real one), and the batch runs through `runKeepingPartialOutput` + `core/displayNames.ts`, which keeps everything resolved before an abort and never assigns a name past the point where alignment is lost. The batch is async: it runs behind a grid the user is already working in.
+**One missing path can cost every name.** `mdls` given a path that doesn't exist prints an error *to stdout* at that position, stops processing the rest, and exits 1; treating the exit code as all-or-nothing drops the whole batch and reverts the entire grid to English. LaunchServices keeps registrations for apps in the Trash, abandoned installers and superseded self-updates; Raycast 2 answers `getApplications()` from its own index, and whether that filters them is unknown. Hence two guards: `listInstalled` drops paths that aren't on disk (before dedupe, so a stale copy can't win over the real one), and the batch runs through `runKeepingPartialOutput` + `core/displayNames.ts`, which keeps everything resolved before an abort and never assigns a name past the point where alignment is lost. The batch is async: it runs behind a grid the user is already working in.
 
 `launchOverrides` is a **top-level map, not a field on `AppEntry`** — on purpose. An `AppEntry` is a projection of system state and gets filtered out when a scan doesn't return the app; an override is user intent and must survive that.
 
@@ -211,7 +212,7 @@ apps   (item_id, title, bundleid, …)
 groups (item_id, category_id, title)                     folders; no items_within_groups table
 ```
 
-Hierarchy is app → page (type 3) → group, so the query joins `items` twice, and once more for each folder's own position: imported folders keep Launchpad's order.
+Hierarchy is app → page (type 3) → group, so the query joins `items` twice, and twice more (the folder's own item and its page) for each folder's position: imported folders keep Launchpad's order.
 
 **`placed` must only record apps that actually landed in a user folder.** Root pages resolve to Launchpad's own groups (`Default`, `Root`, `HoldingPage`) or to no group at all — 31 of 77 apps on the dev machine. Treating "appeared in the DB" as "placed" made every one of them vanish from the import: in neither a folder nor the top level. This was a real bug; `core/dbRows.test.ts` pins it.
 
@@ -219,7 +220,7 @@ Every failure mode (no DB, incompatible schema, no `sqlite3`) falls back to a fl
 
 ## Deliberate Design — do not "fix" these
 
-Each of these looks like an oversight and is not. Most are pinned by a test.
+Each of these looks like an oversight and is not. Tests pin only the `mergeInstalled`, `hidden` and `launchOverrides` items and the `PAD` margin; nothing automated catches a change to the rest.
 
 - **Synchronous composite builds on the mutation path** (`buildFolderIcon`). Trading throughput for interaction certainty, per the contract above.
 - **Background folder-composite builds restricted to startup** (`iconsFilled`). Avoids repainting cells mid-edit. (App icons are exempt — see "App icons" below.)
@@ -257,7 +258,6 @@ Time before our module starts is only in Raycast's own log (`~/Library/Logs/com.
 
 - **Dev extensions miss the prewarmed worker pool** when any Store extension is installed: every launch logs `No Worker in pool`. Raycast Settings → Developer → "Use Node production environment" puts them on the pool, and also sets `environment.isDevelopment` to `false` and silences `console` (`dev.log`). Seen on 2.18.1.
 - Commands run as worker threads inside the shared **Raycast Backend** process. Each launch still gets a **fresh module instance** (verified with a probe: `started` was `false` on every launch, same pid), so module-level state in `store.ts` is per-session, as it always was.
-- The upgrade moved the old app's data into `~/Library/Application Support/.com.raycast.macos.backups/v1/`. LocalStorage (the layout) was migrated; `supportPath` contents were not, so folder composites rebuilt once on first launch. Expected, and covered by the cache-rebuild clause of the contract.
 - **`{ fileIcon }` renders blurry in a grid cell.** Verified side by side: the same app via `fileIcon` vs a PNG extracted from its `.icns` — the former visibly soft, the latter sharp. Hence `services/appIcon.ts` (below). Raycast's own root search shows icons too small to tell.
 - Otherwise no API used here changed behaviour in 2.x. The common shortcuts re-bound in 2.0 (`CopyName`, `CopyPath`, `Pin`, `MoveUp/Down`) are not used.
 
@@ -280,14 +280,14 @@ Every app cell renders `{ source: <our PNG> }`, falling back to `fileIcon` only 
 
   The only route to true centring is baking the text into an SVG `content` and dropping `title`, which breaks search-bar filtering (Raycast indexes `title` and `keywords`) and forces a per-app image composite on the hot path. Considered and rejected.
 
-  What *is* controllable is the apparent skew, and that is worth knowing because it looks like a bug: the title aligns to the cell edge while `inset` pulls the content inward, so any inset shows up as the name sitting visibly left of its icon. `Grid.Inset.Small` reads as badly misaligned; `Grid.Inset.Zero` puts the two edges back together. The residual offset is the icon asset's own internal padding (~10% on macOS), which cannot be stripped from a `fileIcon`.
+  What *is* controllable is the apparent skew, and that is worth knowing because it looks like a bug: the title aligns to the cell edge while `inset` pulls the content inward, so any inset shows up as the name sitting visibly left of its icon. `Grid.Inset.Small` reads as badly misaligned; `Grid.Inset.Zero` puts the two edges back together. The residual offset is the icon asset's own internal padding (~10% on macOS), which the extracted PNG keeps.
 
   The pre-refactor screenshots — `metadata/*.png` as of commit `c3abc27`, before the switch to `Inset.Zero` — show the original skew clearly. Check them in git history before treating left-aligned titles as a regression again.
 - **Reserved shortcuts**: `⌘P` (search-bar dropdown), `⌘K`, `⌘A`, `⌘W`, `⌘Q`, `⌘,`, `⌘↵` (auto-assigned to the **second** action in a panel), bare arrows, `escape`. The full list is in `@raycast/eslint-plugin/dist/rules/no-reserved-shortcut.js`.
-- `⌘↵` landing on action #2 is why `Move to Folder` is kept in that slot in Apps mode and `Done` in Multi-Move — both are harmless to trigger by reflex.
+- `⌘↵` landing on action #2 is why `Move to Folder` is kept in that slot in Apps mode and `Done` in Multi-Move — both are harmless to trigger by reflex. With no folder to move to, `Move to Folder` isn't rendered and `⌘↵` lands on the proxy injection toggle instead; accepted, since it is rare, shows a toast and undoes itself on a second press.
 
 ## Testing
 
 `npm test` covers `src/core` only — that layer imports nothing from Raycast, so it runs under plain Node. `services` and `ui` are side-effect and rendering boundaries, verified by hand in `npm run dev`.
 
-The suite exists primarily to pin the "deliberate design" list above so a future cleanup pass can't quietly undo it.
+Within `src/core`, the suite exists primarily to pin the ordering semantics and the core items of the "deliberate design" list above, so a future cleanup pass can't quietly undo them. Most of that list lives in the store, `services` and `ui`, where a green run proves nothing: check those by hand.

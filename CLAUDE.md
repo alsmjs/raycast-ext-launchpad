@@ -36,7 +36,7 @@ It should feel like Raycast's own search, limited to apps (decided 2026-12-31). 
 - Search is global, also when it starts inside a folder: typing lists apps only, from the top level, folders and the hidden list. Folders don't appear, so a folder's name doesn't drag in its contents. Clearing the text brings the layout back.
 - The best match is selected from the first letter on, so typing and Enter opens it.
 - Names show in the system language and are found by Chinese, pinyin or English.
-- Multi-Move is the exception: there, search covers what is on screen.
+- Multi-Move has no search: with text in the search bar the grid is empty. Clearing it brings the selection back.
 
 ### Messages
 

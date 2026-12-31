@@ -17,7 +17,7 @@ export function TopGrid() {
   const { config, folderIcons, appIcons, loadError } = useLaunchpad();
   const [mode, setMode] = useState<Mode>("app");
   const selection = useSelection("uncategorized");
-  const { isSearching, searchProps } = useAppSearch(mode);
+  const { isSearching, searchProps } = useAppSearch();
 
   if (loadError) {
     return (
@@ -83,7 +83,7 @@ export function TopGrid() {
       }
     >
       {isSearching ? (
-        <SearchResults config={config} appIcons={appIcons} />
+        <SearchResults mode={mode} config={config} appIcons={appIcons} />
       ) : (
         <>
           {config.folders.length > 0 && (

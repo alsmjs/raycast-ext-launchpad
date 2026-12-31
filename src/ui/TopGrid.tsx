@@ -1,6 +1,7 @@
 import { Action, ActionPanel, confirmAlert, Grid, Icon } from "@raycast/api";
 import { useMemo, useState } from "react";
 import { unhideAll } from "../core/mutations";
+import { searchEntries } from "../core/search";
 import { Scope } from "../core/types";
 import { logLaunch } from "../services/log";
 import { mutate, retryLaunchpad, useLaunchpad } from "../store";
@@ -17,6 +18,10 @@ export function TopGrid() {
   const [mode, setMode] = useState<Mode>("app");
   const selection = useSelection("uncategorized");
   const [selectedItemId, setSelectedItemId] = useState<string | undefined>();
+  const [hasSearchText, setHasSearchText] = useState(false);
+
+  // Multi-Move keeps the layout: a selection only makes sense within one bucket.
+  const isSearching = hasSearchText && mode === "app";
 
   // Moving the cursor re-renders this component, through `selectedItemId`. Handing
   // React the same elements lets it skip every cell, ~100 of them with a full
@@ -24,6 +29,30 @@ export function TopGrid() {
   // first selection while it is still drawing icons.
   const cells = useMemo(() => {
     if (!config) return null;
+
+    const leaveMultiMove = () => {
+      selection.clear();
+      setMode("app");
+    };
+
+    // Apps only, wherever they live. Raycast filters and ranks them, by title and
+    // keywords, so nothing here depends on what was typed.
+    if (isSearching) {
+      return searchEntries(config).map(({ app, scope }) => (
+        <AppItem
+          key={app.bundleId}
+          app={app}
+          iconPath={appIcons[app.path]}
+          scope={scope}
+          isSearchResult
+          mode={mode}
+          config={config}
+          selection={selection}
+          onDone={leaveMultiMove}
+        />
+      ));
+    }
+
     return (
       <>
         {config.folders.length > 0 && (
@@ -53,10 +82,7 @@ export function TopGrid() {
                 mode={mode}
                 config={config}
                 selection={selection}
-                onDone={() => {
-                  selection.clear();
-                  setMode("app");
-                }}
+                onDone={leaveMultiMove}
               />
             ))}
           </Grid.Section>
@@ -81,7 +107,7 @@ export function TopGrid() {
         {config.folders.length === 0 && config.uncategorized.length === 0 && <Grid.EmptyView title="No apps yet" />}
       </>
     );
-  }, [config, folderIcons, appIcons, mode, selection]);
+  }, [config, folderIcons, appIcons, mode, selection, isSearching]);
 
   if (loadError) {
     return (
@@ -122,6 +148,9 @@ export function TopGrid() {
         isMulti ? `Multi-Move${selection.count > 0 ? ` — ${selection.count} selected` : ""}` : "Launchpad"
       }
       searchBarPlaceholder={isMulti ? "Select apps to bulk-move…" : "Search apps…"}
+      // Listening turns Raycast's own filtering off unless it is asked for.
+      filtering
+      onSearchTextChange={(text) => setHasSearchText(text.trim() !== "")}
       searchBarAccessory={
         <Grid.Dropdown
           tooltip="Mode"

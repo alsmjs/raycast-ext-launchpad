@@ -11,9 +11,8 @@ import { MoveToFolderAction } from "./MoveToFolderAction";
 import { Selection } from "./useSelection";
 
 /**
- * One app cell, shared by the top-level grid and the folder grid. `scope` is the
- * only thing that differs between the two, which is what lets a single set of
- * actions serve both.
+ * One app cell, shared by the top-level grid, the folder grid and the search
+ * results. What an app can do follows from where it lives, i.e. from `scope`.
  */
 export function AppItem({
   app,
@@ -22,12 +21,16 @@ export function AppItem({
   config,
   selection,
   iconPath,
+  isSearchResult = false,
   onDone,
 }: {
   app: AppEntry;
   /** Cached high-res PNG, when one has been extracted. */
   iconPath: string | undefined;
-  scope: Scope;
+  /** Null for a hidden app, which only shows up in search: it has no place in the layout to act on. */
+  scope: Scope | null;
+  /** The layout isn't on screen while searching, so moving left or right would do nothing visible. */
+  isSearchResult?: boolean;
   mode: Mode;
   config: LaunchpadConfig;
   selection: Selection;
@@ -44,7 +47,7 @@ export function AppItem({
   // the opposite of what it says.
   const injects = isOverrideActive(override);
   const proxyOn = override?.injectSystemProxy === true;
-  const inFolder = scope.kind === "folder";
+  const inFolder = scope?.kind === "folder";
   const isSelected = selection.has(app.bundleId);
 
   return (
@@ -66,7 +69,7 @@ export function AppItem({
       accessory={mode === "multi" && isSelected ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
       actions={
         <ActionPanel>
-          {mode === "multi" ? (
+          {mode === "multi" && scope ? (
             <MultiMoveActions app={app} scope={scope} config={config} selection={selection} onDone={onDone} />
           ) : (
             <>
@@ -74,12 +77,14 @@ export function AppItem({
 
               {/* Position #2 keeps ⌘↵ (Raycast assigns it automatically) on the
                   harmless submenu it has always been on. */}
-              <MoveToFolderAction
-                title="Move to Folder"
-                folders={config.folders}
-                excludeFolderId={inFolder ? scope.folderId : undefined}
-                onMove={(folderId) => mutate((c) => moveApps(c, [app.bundleId], { kind: "folder", folderId }))}
-              />
+              {scope && (
+                <MoveToFolderAction
+                  title="Move to Folder"
+                  folders={config.folders}
+                  excludeFolderId={inFolder ? scope.folderId : undefined}
+                  onMove={(folderId) => mutate((c) => moveApps(c, [app.bundleId], { kind: "folder", folderId }))}
+                />
+              )}
 
               <ActionPanel.Section title="Launch">
                 <Action
@@ -91,48 +96,54 @@ export function AppItem({
                 />
               </ActionPanel.Section>
 
-              <ActionPanel.Section title="Organize">
-                {inFolder && (
+              {scope && (
+                <ActionPanel.Section title="Organize">
+                  {inFolder && (
+                    <Action
+                      title="Move to Top Level"
+                      icon={Icon.ArrowUp}
+                      onAction={() => mutate((c) => moveApps(c, [app.bundleId], { kind: "uncategorized" }))}
+                    />
+                  )}
+                  {!isSearchResult && (
+                    <>
+                      <Action
+                        title="Move App Left"
+                        icon={Icon.ArrowLeft}
+                        shortcut={{ modifiers: ["opt", "shift"], key: "arrowLeft" }}
+                        onAction={() => mutate((c) => reorderApp(c, scope, app.bundleId, -1))}
+                      />
+                      <Action
+                        title="Move App Right"
+                        icon={Icon.ArrowRight}
+                        shortcut={{ modifiers: ["opt", "shift"], key: "arrowRight" }}
+                        onAction={() => mutate((c) => reorderApp(c, scope, app.bundleId, 1))}
+                      />
+                    </>
+                  )}
                   <Action
-                    title="Move to Top Level"
-                    icon={Icon.ArrowUp}
-                    onAction={() => mutate((c) => moveApps(c, [app.bundleId], { kind: "uncategorized" }))}
+                    title="Hide App"
+                    icon={Icon.EyeDisabled}
+                    style={Action.Style.Destructive}
+                    onAction={() => mutate((c) => hideApps(c, [app.bundleId]))}
                   />
-                )}
-                <Action
-                  title="Move App Left"
-                  icon={Icon.ArrowLeft}
-                  shortcut={{ modifiers: ["opt", "shift"], key: "arrowLeft" }}
-                  onAction={() => mutate((c) => reorderApp(c, scope, app.bundleId, -1))}
-                />
-                <Action
-                  title="Move App Right"
-                  icon={Icon.ArrowRight}
-                  shortcut={{ modifiers: ["opt", "shift"], key: "arrowRight" }}
-                  onAction={() => mutate((c) => reorderApp(c, scope, app.bundleId, 1))}
-                />
-                <Action
-                  title="Hide App"
-                  icon={Icon.EyeDisabled}
-                  style={Action.Style.Destructive}
-                  onAction={() => mutate((c) => hideApps(c, [app.bundleId]))}
-                />
-                {!inFolder && (
-                  <Action
-                    title="Create New Folder"
-                    icon={Icon.NewFolder}
-                    shortcut={Keyboard.Shortcut.Common.New}
-                    onAction={() =>
-                      push(
-                        <FolderNameForm
-                          submitTitle="Create"
-                          onSubmit={(name) => mutate((c) => createFolder(c, newId(), name))}
-                        />,
-                      )
-                    }
-                  />
-                )}
-              </ActionPanel.Section>
+                  {!inFolder && (
+                    <Action
+                      title="Create New Folder"
+                      icon={Icon.NewFolder}
+                      shortcut={Keyboard.Shortcut.Common.New}
+                      onAction={() =>
+                        push(
+                          <FolderNameForm
+                            submitTitle="Create"
+                            onSubmit={(name) => mutate((c) => createFolder(c, newId(), name))}
+                          />,
+                        )
+                      }
+                    />
+                  )}
+                </ActionPanel.Section>
+              )}
 
               <GlobalActions />
             </>
@@ -239,7 +250,7 @@ async function launch(app: AppEntry, config: LaunchpadConfig): Promise<void> {
   await showHUD(outcome === "injected" ? `Opened ${app.name} with ${injected}` : `Opened ${app.name}`);
 }
 
-/** Confirms the toggle and nothing more: no checks for a running app or a missing proxy. */
+/** Only reassures that the toggle worked; a toast is too small to explain a running app or a missing proxy. */
 async function toggleProxyInjection(app: AppEntry, wasOn: boolean): Promise<void> {
   mutate((c) => toggleSystemProxyInjection(c, app.bundleId));
   await showToast(

@@ -55,10 +55,8 @@ something looks wrong nearby.
   actual use — the `scutil` ENOENT bug is the worked example. Where a type can
   close the hole instead, prefer that (see `BinPath` in `services/proc.ts`).
 
-## Store metadata
+## Raycast Store
 
-`metadata/*.png` are stale: they were taken with `Grid.Inset.Small` and the
-pre-margin folder composite, so they no longer match the UI. Left alone on
-purpose — the extension is being shared via GitHub rather than the Raycast
-Store for now (Store review is badly backlogged), and there is no point guessing
-at screenshot requirements that may have changed by the time it is submitted.
+Not planned: the extension is shared through GitHub, and the README is written
+for the user's friends. Submitting it again would need new screenshots in
+`metadata/`; the old ones were out of date and are gone.

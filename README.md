@@ -10,10 +10,11 @@ A Raycast extension replacing macOS Launchpad (removed in macOS 26 Tahoe). Brows
 
 - **Imports your old Launchpad layout** — folders, names, ordering. Reads the macOS Launchpad SQLite DB on first launch.
 - **Folders** — create, rename, delete, reorder. Cells show a composite 3×3 preview of up to 9 contained app icons.
-- **Hide apps** you never use. Hidden apps are kept around (not just bundleIds) so unhide restores name and path without a re-scan.
+- **Hide apps** you rarely use. They leave the grid but still turn up in search.
 - **Multi-Move** — bulk-select apps inside a folder or in the uncategorized bucket and move them all to a folder, top level, or a new folder.
-- **Localized names** — "密码", "Karten", "Réglages système" etc. instead of always-English bundle names. Still searchable by the English name.
-- **Auto-sync** — newly-installed apps land at the start of the uncategorized bucket the next time you open the extension. Uninstalled apps are dropped from folders automatically. The scan is skipped entirely when nothing has changed, so opening the extension stays fast.
+- **Search every app** — start typing and the grid lists matching apps from everywhere, folders and hidden ones included.
+- **Localized names** — "密码", "Karten", "Réglages système" etc. instead of always-English bundle names. Still searchable by the English name, and Chinese names by pinyin.
+- **Auto-sync** — newly-installed apps land at the start of the uncategorized bucket the next time you open the extension. Uninstalled apps are dropped from folders automatically. The list comes from Raycast itself, so the two always agree on what is installed.
 - **Per-app system proxy injection** — for apps that ignore the macOS system proxy and only read `HTTPS_PROXY` (anything built on Rust reqwest, Go net/http or Python requests — Discord's updater being the usual suspect). Toggle it with `⌘⇧P`; those apps get a `🌐` marker.
 
 ## Install
@@ -73,7 +74,7 @@ In Multi-Move:
 
 ### Hidden apps
 
-Hiding an app removes it from the grid but keeps it in your config. A "N hidden apps" cell appears under the main grid when there are any. Its only action is **Unhide All** — there's no per-app unhide UI on purpose, since the bucket is intended as an escape hatch for clutter you rarely revisit.
+Hiding an app removes it from the grid; you can still find and open it by typing its name. A "N hidden apps" cell appears under the main grid when there are any. Its only action is **Unhide All** — there's no per-app unhide UI on purpose, since the bucket is intended as an escape hatch for clutter you rarely revisit.
 
 ## How import works
 
@@ -92,11 +93,11 @@ Environment variables only apply when a process starts, so enabling injection fo
 - **Grid columns** are fixed at 8 (the maximum Raycast's `Grid` supports).
 - **No drag-and-drop** — Raycast's Grid API doesn't expose it. Reorder via the action panel or the arrow shortcuts above.
 - **No control over title alignment** — `Grid.Item` titles are rendered natively and left-aligned; the API exposes no alignment prop.
-- **No in-extension search bar logic** — Raycast's native search filters items by title and keywords automatically.
+- **Search ranks by name only** — matching is Raycast's own, but extensions can't see how often you use an app or the aliases you set in Raycast.
 
 ## Architecture
 
-For implementation notes — the performance/interaction contract, the external store, the synchronous icon-rebuild discipline, the installed-apps fingerprint, and the schema of the imported Launchpad DB — see [CLAUDE.md](./CLAUDE.md).
+[CLAUDE.md](./CLAUDE.md) covers what the extension should do, how it works today and what was learned along the way. Raycast's limits and open work are in [docs/BACKLOG.md](./docs/BACKLOG.md).
 
 ## License
 

@@ -1,29 +1,26 @@
 # Backlog
 
-Deferred work and thin spots in verification. Read this when picking up new work
-on the extension; it is deliberately **not** in `CLAUDE.md`, which is
-auto-loaded every session and reserved for rules that constrain edits.
+What Raycast doesn't allow yet, and thin spots in verification. Read this when
+picking up new work or upgrading `@raycast/api`. What the extension does, and the
+things it leaves out by choice, are in `CLAUDE.md`.
 
-Last reviewed: 2026-12-24 (after a full code review).
+Last reviewed: 2026-12-31.
 
-## Deliberately deferred features
+## Raycast's limits, as of 2.18.1
 
-Each of these was discussed and consciously left out — they are choices, not
-oversights. Reopen only if the need actually shows up.
+Open questions, not decisions. Look again after an upgrade. A workaround is
+welcome if it stays within the official API; agree on it with the user first.
 
-- **UI for custom `KEY=VALUE` launch variables.** `LaunchOverride.env` exists in
-  the model and `services/launcher.ts` already injects it; there is simply no
-  Form to edit it. The real need was the system proxy, which `⌘⇧P` covers. A
-  Form would add a screen whose only user is a hypothetical one.
-- **Per-app unhide.** Only "Unhide All" exists. Adding per-app unhide means a
-  browsable hidden-apps screen. The hidden bucket is intended as a
-  set-and-forget dump for clutter, so the UI cost has not been worth it.
-- **Diagnosing proxy injection.** Warnings for a running app, a missing proxy or
-  a PAC script, and a Quit & Relaunch button, were built and removed: the
-  messages are too small to help, and simple and smooth matters more.
-- **Grid columns as a preference.** `columns={8}` is hardcoded. Making it
-  configurable drags in the whole `preferences` manifest mechanism for something
-  that would be changed once.
+- **No drag-and-drop.** Neither `Grid` nor `Grid.Item` has a prop for it, so an app
+  moves one slot at a time. Untried idea: pick an app up with one action, move the
+  cursor, drop it with another. `onSelectionChange` already reports the cursor.
+- **Titles can't be centred.** They sit at the cell's left edge and no prop changes
+  that. Baking the name into an SVG `content` would centre it, but Raycast searches
+  `title` and `keywords`, and every app would need its own image.
+- **Raycast's own search can't be called from an extension.** Usage ranking and the
+  aliases set in Raycast aren't exposed either, so search here ranks by name only.
+  Counting opens ourselves would mean replacing the built-in filtering, which runs
+  inside Raycast and is instant.
 
 ## Unverified paths
 
@@ -35,11 +32,9 @@ something looks wrong nearby.
   returning nothing, or LocalStorage throwing), which didn't happen during
   development. It renders in a simulation with a stubbed Raycast API, never yet
   in Raycast itself.
-- **Whether `getApplications()` actually returns stale paths.** LaunchServices
-  on the dev machine holds registrations for apps in `~/.Trash` and superseded
-  self-updates, and `mdls` provably aborts on such a path. Whether Raycast's
-  `getApplications()` passes them through or filters them itself is unknown —
-  the existence check in `listInstalled` makes the answer not matter.
+- **A partial list from Raycast.** `mergeInstalled` keeps apps that are missing from
+  the list but still on disk. The tests cover it; Raycast has never been seen
+  returning such a list.
 - **First-run import, live in the extension.** `services/launchpadDb.ts` →
   `core/dbRows.ts` has run via unit tests and, outside Raycast, against the dev
   machine's real Launchpad DB (77 apps, 5 folders in the right order).
@@ -67,7 +62,3 @@ pre-margin folder composite, so they no longer match the UI. Left alone on
 purpose — the extension is being shared via GitHub rather than the Raycast
 Store for now (Store review is badly backlogged), and there is no point guessing
 at screenshot requirements that may have changed by the time it is submitted.
-
-Note that `CLAUDE.md` cites these files as historical evidence of the original
-title skew, pointing at commit `c3abc27` rather than the working tree — so
-regenerating them later is safe.

@@ -64,7 +64,7 @@ function overrideEnv(override: LaunchOverride | undefined): Record<string, strin
 export async function launchApp(app: AppEntry, override?: LaunchOverride): Promise<LaunchOutcome> {
   const env = overrideEnv(override);
 
-  // A running app is only activated. Not worth a warning: it usually has the
+  // `--env` can't reach a running app, so just activate it. It usually has the
   // environment already, from when it was opened here.
   if (!env || isRunning(app.bundleId)) {
     await open(app.path);

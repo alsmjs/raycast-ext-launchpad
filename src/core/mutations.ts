@@ -48,8 +48,7 @@ function collect(config: LaunchpadConfig, ids: ReadonlySet<string>): AppEntry[] 
  * The single move primitive. Replaces what used to be eight near-identical
  * functions spread across the two grids.
  *
- * Ordering rules, preserved verbatim from the original implementation because
- * they are muscle memory by now:
+ * Where a moved app lands is product behaviour the user relies on (CLAUDE.md):
  *   - into a folder      → appended at the END
  *   - out to top level   → inserted at the FRONT (easy to find right after the action)
  *   - into a new folder  → the folder is appended after the existing ones

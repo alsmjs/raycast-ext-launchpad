@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appIconKey, folderIconKey, iconSourcePaths, MAX_ICON_CELLS } from "./iconCache";
+import { appIconKey, folderIconKey, iconSourcePaths, MAX_ICON_CELLS, parseIconAppearance } from "./iconCache";
 
 const paths = (n: number) => Array.from({ length: n }, (_, i) => `/Applications/App${i}.app`);
 
@@ -27,7 +27,7 @@ describe("folderIconKey", () => {
   });
 
   it("changes when an app in it is updated", () => {
-    const key = (mtime: number) => folderIconKey("f1", [appIconKey("/Applications/A.app", mtime)]);
+    const key = (mtime: number) => folderIconKey("f1", [appIconKey("/Applications/A.app", mtime, "RegularLight")]);
     expect(key(1000)).not.toBe(key(2000));
   });
 
@@ -38,18 +38,51 @@ describe("folderIconKey", () => {
 
 describe("appIconKey", () => {
   const path = "/Applications/Discord.app";
+  const key = appIconKey(path, 1000, "RegularLight");
 
-  it("is stable for the same bundle and the same Info.plist", () => {
-    expect(appIconKey(path, 1000)).toBe(appIconKey(path, 1000));
+  it("is stable for the same bundle, Info.plist and appearance", () => {
+    expect(appIconKey(path, 1000, "RegularLight")).toBe(key);
   });
 
   // An app update rewrites Info.plist, so a changed icon gets a new key and is
   // redrawn rather than served stale.
   it("changes when the app is updated", () => {
-    expect(appIconKey(path, 1000)).not.toBe(appIconKey(path, 2000));
+    expect(appIconKey(path, 2000, "RegularLight")).not.toBe(key);
+  });
+
+  it("changes with the system's icon appearance", () => {
+    expect(appIconKey(path, 1000, "RegularDark")).not.toBe(key);
   });
 
   it("differs between apps", () => {
-    expect(appIconKey(path, 1000)).not.toBe(appIconKey("/Applications/Safari.app", 1000));
+    expect(appIconKey("/Applications/Safari.app", 1000, "RegularLight")).not.toBe(key);
+  });
+});
+
+describe("parseIconAppearance", () => {
+  const defaults = (...lines: string[]) =>
+    `{\n    AppleLanguages =     (\n        "zh-Hans-CN"\n    );\n${lines.map((l) => `    ${l};\n`).join("")}}\n`;
+  const tint = [
+    'AppleIconAppearanceCustomTintColor = "0.475000 1.000000 0.978257 0.940000"',
+    "AppleIconAppearanceTintColor = Other",
+  ];
+
+  // The interface being dark says nothing about the icons, and a tint left over
+  // from an earlier choice doesn't count while the icons aren't tinted.
+  it("is the default when no theme is set, whatever else is", () => {
+    expect(parseIconAppearance(defaults(...tint, "AppleInterfaceStyle = Dark"))).toBe("RegularLight");
+  });
+
+  it("resolves Automatic to the current interface style", () => {
+    expect(
+      parseIconAppearance(defaults("AppleIconAppearanceTheme = ClearAutomatic", "AppleInterfaceStyle = Dark")),
+    ).toBe("ClearDark");
+    expect(parseIconAppearance(defaults("AppleIconAppearanceTheme = ClearAutomatic"))).toBe("ClearLight");
+  });
+
+  it("includes the colour once the icons are tinted", () => {
+    expect(parseIconAppearance(defaults(...tint, "AppleIconAppearanceTheme = TintedDark"))).toBe(
+      "TintedDark Other 0.475000 1.000000 0.978257 0.940000",
+    );
   });
 });

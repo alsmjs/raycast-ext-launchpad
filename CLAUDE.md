@@ -93,7 +93,9 @@ src/
 
 **Search.** `ui/search.tsx`, shared by both grids. While there is text it renders `searchEntries(config)` flat and leaves matching and ranking to Raycast. Results have no move left/right, since the order isn't on screen. Hidden apps offer only Open and the proxy toggle.
 
-**App icons.** `{ fileIcon }` is blurry in a grid cell, so each icon is drawn at 256 px and cached. It comes from macOS (`NSWorkspace.iconForFile`, through one `osascript` per batch), so it matches the Dock. The key is path + `Info.plist` mtime: a lookup is one `stat`, and an update redraws by itself. All 105 take 1–2 s from cold, once; a folder's nine about 0.15 s.
+**App icons.** `{ fileIcon }` is blurry in a grid cell, so each icon is drawn at 256 px and cached. It comes from macOS (`NSWorkspace.iconForFile`, through one `osascript` per batch), so it matches the Dock. The key is the system's icon appearance + path + `Info.plist` mtime: a lookup is one `stat`, and an update redraws by itself. All 105 take 1–2 s from cold, once; a folder's nine about 0.15 s.
+
+**Icon appearance** (default, dark, clear, tinted) is read after the grid is up, on every open and on `⌘⇧R`. If it changed, the old set stays on screen until the new one is drawn, then apps and folders switch together. The last appearance is saved so the first paint finds its icons without asking the system. Only one set is kept (agreed 2026-12-31): tints come in any colour, so sets would pile up. If the user starts using Automatic, which redraws at every light/dark switch, keeping two is worth another look.
 
 **Folder icons.** Composites are drawn from the app-icon cache. First paint only looks them up; a config change builds synchronously, because the icon has to be right in that frame (19–36 ms). Missing ones are built once per session at startup, not later, so cells don't repaint under the user. The map is replaced, never merged, so an emptied folder loses its icon.
 
@@ -120,12 +122,13 @@ src/
 - Each launch gets a fresh module instance, so module-level state lasts one session.
 - With a Store extension installed, dev extensions miss the prewarmed workers and start slower. Settings → Developer → "Use Node production environment" fixes that, and also silences `console` and makes `isDevelopment` false.
 - `⌘P`, `⌘K`, `⌘A`, `⌘W`, `⌘Q`, `⌘,`, bare arrows and `escape` are taken. `⌘↵` goes to the second action in a panel, so a harmless one sits there.
+- An image is loaded once per path. Overwriting a file that is on screen changes nothing, so a new icon needs a new name.
 
 ### macOS
 
 - `open()` gives an app launchd's environment. `open --env` adds variables and the app still belongs to launchd. For an app that is already running it does nothing, and still exits 0.
 - An app's `.icns` isn't always its icon. Books ships an empty one, and Phone, Clock and Dictionary an older design; the real one is in `Assets.car`, which only macOS renders. Reading the `.icns` was how icons worked until 2026-12-31.
-- `iconForFile` should follow the icon style chosen in System Settings, and the cache wouldn't notice a change (not tried). Deleting `app-icons` in the support directory redraws everything.
+- `iconForFile` follows the icon appearance chosen in System Settings. `defaults read -g` has it as `AppleIconAppearanceTheme`: Regular, Clear or Tinted + Light, Dark or Automatic, unset for the default. It is separate from the interface being dark.
 - `lsappinfo find bundleid=…` tells whether an app runs. `lsappinfo info -app` prints nothing when several processes share the id (Docker). BSD `pgrep -f` ignores `^` and matches our own command line.
 - reqwest accepts no wildcard in `NO_PROXY` but a lone `*`, so `*.local` is passed on as `.local`. A blank proxy variable is worse than none: the app believes in it and fails.
 - The Launchpad DB is at `/private$(getconf DARWIN_USER_DIR)com.apple.dock.launchpad/db/db`; the schema is in `launchpadDb.ts`. Apps outside folders sit in Launchpad's own `Default` group or on a page with no group (31 of 77 here), and an early version lost all of them.

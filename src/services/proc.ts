@@ -23,6 +23,7 @@ import { log } from "./log";
  * out removes PATH from the equation.
  */
 export const BIN = {
+  defaults: "/usr/bin/defaults",
   getconf: "/usr/bin/getconf",
   lsappinfo: "/usr/bin/lsappinfo",
   open: "/usr/bin/open",

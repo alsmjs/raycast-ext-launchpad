@@ -2,12 +2,19 @@ import { showToast, Toast } from "@raycast/api";
 import { useSyncExternalStore } from "react";
 import { mergeInstalled } from "./core/sync";
 import { emptyConfig, Folder, LaunchpadConfig } from "./core/types";
-import { buildMissingAppIcons, lookupAppIcons, pruneAppIcons } from "./services/appIcon";
+import {
+  buildMissingAppIcons,
+  getIconAppearance,
+  lookupAppIcons,
+  pruneAppIcons,
+  setIconAppearance,
+  systemIconAppearance,
+} from "./services/appIcon";
 import { isOnDisk, listInstalled } from "./services/applications";
 import { buildFolderIcon, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
 import { importLayout } from "./services/launchpadDb";
 import { log, markLaunch, pruneLog } from "./services/log";
-import { loadConfig, saveConfig } from "./services/storage";
+import { loadConfig, loadIconAppearance, saveConfig, saveIconAppearance } from "./services/storage";
 import { timed } from "./services/proc";
 
 /**
@@ -165,7 +172,8 @@ function errorMessage(error: unknown): string {
 
 async function bootstrap(): Promise<void> {
   try {
-    const cached = await loadConfig();
+    const [cached, iconAppearance] = await Promise.all([loadConfig(), loadIconAppearance()]);
+    if (iconAppearance) setIconAppearance(iconAppearance);
     markLaunch("config");
 
     if (cached) {
@@ -213,18 +221,33 @@ async function bootstrap(): Promise<void> {
 }
 
 /**
- * Extract any app icon that isn't cached — every app on a cold cache, just the
- * new ones after a sync. Unlike folder composites this is safe to run after
- * startup too: it only ever swaps a blurry placeholder for the sharp version
- * of the same icon, so nothing visibly moves under the user.
+ * Draw any app icon that isn't cached: every app on a cold cache, just the new
+ * ones after a sync. Unlike folder composites this is safe to run after startup
+ * too: it only ever swaps a blurry placeholder for the sharp version of the same
+ * icon, so nothing visibly moves under the user.
+ *
+ * When the icon appearance changed in System Settings, that is every icon again.
+ * The old set stays on screen until the new one is drawn, then apps and folders
+ * switch in one go. Returns whether any icon changed.
  */
-async function fillMissingAppIcons(): Promise<number> {
+async function fillMissingAppIcons(): Promise<boolean> {
   const config = state.config;
-  if (!config) return 0;
+  if (!config) return false;
 
-  const built = await timed("build app icons", () => buildMissingAppIcons(allAppPaths(config)));
-  if (built > 0 && state.config) setState({ appIcons: lookupAppIcons(allAppPaths(state.config)) });
-  return built;
+  const appearance = await systemIconAppearance();
+  const restyled = appearance !== getIconAppearance();
+  const label = restyled ? `redraw app icons as ${appearance}` : "build app icons";
+  const built = await timed(label, () => buildMissingAppIcons(allAppPaths(config), appearance));
+
+  if (!state.config || (!restyled && built === 0)) return false;
+
+  setIconAppearance(appearance);
+  setState({
+    appIcons: lookupAppIcons(allAppPaths(state.config)),
+    ...(restyled && { folderIcons: computeFolderIconsSync(state.config.folders) }),
+  });
+  if (restyled) await saveIconAppearance(appearance);
+  return true;
 }
 
 /**
@@ -283,16 +306,16 @@ async function syncInstalled(): Promise<boolean> {
 
 /**
  * What every open does, on demand: for an app installed while the grid is open,
- * a changed system language, or an icon that is missing.
+ * a changed system language or icon appearance, or an icon that is missing.
  */
 export async function rescanApplications(): Promise<void> {
   const toast = await showToast({ style: Toast.Style.Animated, title: "Rescanning applications…" });
   try {
     const changed = await syncInstalled();
-    const built = await fillMissingAppIcons();
-    if (built > 0 && state.config) setState({ folderIcons: computeFolderIconsSync(state.config.folders) });
+    const iconsChanged = await fillMissingAppIcons();
+    if (iconsChanged && state.config) setState({ folderIcons: computeFolderIconsSync(state.config.folders) });
     toast.style = Toast.Style.Success;
-    toast.title = changed || built > 0 ? "Applications updated" : "Already up to date";
+    toast.title = changed || iconsChanged ? "Applications updated" : "Already up to date";
   } catch (error) {
     toast.style = Toast.Style.Failure;
     toast.title = "Rescan failed";

@@ -14,7 +14,7 @@
 
 - **Works with the Raycast 2 desktop app.** The extension stopped working after the upgrade to Raycast 2; matching `@raycast/api` to the app (2.6.3) brought it back.
 - **Sharp app icons on Raycast 2.** Raycast 2 renders the stock file icon too small for a grid cell, so every app looked blurry. App icons are now drawn at 256 px and cached; the first launch takes a second or two to build them.
-- **App icons match the Dock.** They come from macOS instead of the `.icns` file in each app, which was blank for Books and an older design for Phone, Clock and others.
+- **App icons match the Dock.** They come from macOS instead of the `.icns` file in each app, which was blank for Books and an older design for Phone, Clock and others. They also follow the icon appearance set in System Settings, from the next open or `⌘⇧R`.
 - **One stale app could wipe out every Chinese name**, and the whole grid fell back to English. Names now come from Raycast, and apps that are gone from disk are skipped.
 - **Apps keep their folder when Raycast's list is incomplete.** An app is treated as uninstalled only once it is gone from disk as well. Hidden apps follow the same rule, so uninstalled ones no longer linger in the hidden list.
 - **Startup failures no longer leave the grid loading forever.** A first run that can't read the installed apps shows the error with a **Try Again** action; a failed background check or **Rescan** reports itself instead of hanging.

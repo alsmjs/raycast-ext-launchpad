@@ -50,13 +50,32 @@ export const APP_ICON_CACHE_VERSION = "v2-system";
 /**
  * Cache key for one app's icon.
  *
- * Keyed on the bundle path plus `Info.plist`'s mtime: a single `stat`, cheap
- * enough to check for every app on every launch. An app update that changes the icon rewrites `Info.plist`, so the
- * key moves with it.
+ * Bundle path plus `Info.plist`'s mtime: a single `stat`, cheap enough to check
+ * for every app on every launch, and an app update rewrites `Info.plist`.
+ *
+ * `appearance` is in the key, rather than the file being overwritten, because
+ * Raycast loads an image once per path and wouldn't show new contents.
  */
-export function appIconKey(appPath: string, infoPlistMtimeMs: number): string {
+export function appIconKey(appPath: string, infoPlistMtimeMs: number, appearance: string): string {
   return crypto
     .createHash("md5")
-    .update(`${APP_ICON_CACHE_VERSION}:${APP_ICON_SIZE}:${appPath}:${infoPlistMtimeMs}`)
+    .update(`${APP_ICON_CACHE_VERSION}:${APP_ICON_SIZE}:${appearance}:${appPath}:${infoPlistMtimeMs}`)
     .digest("hex");
+}
+
+export const DEFAULT_ICON_APPEARANCE = "RegularLight";
+
+/**
+ * The icon appearance chosen in System Settings, from the output of
+ * `defaults read -g`: Regular, Clear or Tinted, each Light, Dark or Automatic,
+ * and unset for the default. Automatic is resolved to what it means right now.
+ */
+export function parseIconAppearance(globalDefaults: string): string {
+  const read = (key: string) => globalDefaults.match(new RegExp(`^\\s*${key} = "?(.*?)"?;$`, "m"))?.[1];
+
+  const interfaceStyle = read("AppleInterfaceStyle") === "Dark" ? "Dark" : "Light";
+  const theme = (read("AppleIconAppearanceTheme") ?? DEFAULT_ICON_APPEARANCE).replace("Automatic", interfaceStyle);
+  if (!theme.startsWith("Tinted")) return theme;
+
+  return [theme, read("AppleIconAppearanceTintColor"), read("AppleIconAppearanceCustomTintColor")].join(" ");
 }

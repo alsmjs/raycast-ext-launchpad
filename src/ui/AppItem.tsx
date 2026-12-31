@@ -1,8 +1,8 @@
 import { Action, ActionPanel, Grid, Icon, Keyboard, showHUD, showToast, useNavigation } from "@raycast/api";
-import { centreTitle } from "../core/centreTitle";
 import { newId } from "../core/id";
 import { createFolder, hideApps, moveApps, reorderApp, toggleSystemProxyInjection } from "../core/mutations";
-import { AppEntry, isOverrideActive, LaunchpadConfig, Scope } from "../core/types";
+import { AppEntry, LaunchpadConfig, Scope } from "../core/types";
+import { CardImage } from "../services/cards";
 import { launchApp } from "../services/launcher";
 import { mutate } from "../store";
 import { FolderNameForm } from "./FolderNameForm";
@@ -10,9 +10,6 @@ import { GlobalActions } from "./GlobalActions";
 import { pluralizeAppsTitleCase } from "./mode";
 import { MoveToFolderAction } from "./MoveToFolderAction";
 import { Selection } from "./useSelection";
-
-/** What an accessory takes from the title's line: 16 px, and 6 px around it. */
-const CHECKMARK_WIDTH = 22;
 
 /**
  * One app cell, shared by the top-level grid, the folder grid and the search
@@ -22,13 +19,13 @@ export function AppItem({
   app,
   scope,
   config,
-  iconPath,
+  card,
   isSearchResult = false,
   multiMove,
 }: {
   app: AppEntry;
-  /** Cached high-res PNG, once it has been built. */
-  iconPath: string | undefined;
+  /** Icon and name in one picture, once it has been drawn. */
+  card: CardImage | undefined;
   /** Null for a hidden app, which only shows up in search: it has no place in the layout to act on. */
   scope: Scope | null;
   /** The layout isn't on screen while searching, so moving left or right would do nothing visible. */
@@ -40,12 +37,6 @@ export function AppItem({
   const { push } = useNavigation();
 
   const override = config.launchOverrides[app.bundleId];
-  // Two different questions. `injects` drives the 🌐 marker: will this launch
-  // carry *any* injected environment? `proxyOn` drives the toggle, which only
-  // ever controls the proxy half — keying it on `injects` would flip the label
-  // for an app that has custom env but no proxy, and pressing it would then do
-  // the opposite of what it says.
-  const injects = isOverrideActive(override);
   const proxyOn = override?.injectSystemProxy === true;
   const inFolder = scope?.kind === "folder";
   const isSelected = multiMove?.selection.has(app.bundleId);
@@ -55,22 +46,13 @@ export function AppItem({
       // Its own id, or the cursor would stay on this app when the results replace
       // the layout instead of going to the best match.
       id={isSearchResult ? `search:${app.bundleId}` : app.bundleId}
-      // The globe marks an app that launches with an injected environment.
-      // A title prefix rather than an `accessory`: no extra render node, no
-      // change to the cell's height, and Raycast still substring-matches the
-      // name in the search bar.
-      title={centreTitle(injects ? `🌐 ${app.name}` : app.name, {
-        beside: isSelected ? CHECKMARK_WIDTH : 0,
-        searched: isSearchResult,
-      })}
-      // `Application.name` is the English bundle name; `app.name` is what macOS
-      // displays. Without this, a localized app ("密码") is unreachable by typing
-      // the name printed in its own docs ("Passwords").
-      keywords={app.systemName ? [app.systemName] : undefined}
-      // Our own copy rather than `fileIcon`, which Raycast 2 renders too small for
-      // a grid cell. `fileIcon` remains the fallback until the PNG exists.
-      content={iconPath ? { source: iconPath } : { fileIcon: app.path }}
-      accessory={isSelected ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
+      // The card has the name in it, so there is no title. Raycast searches the
+      // keywords instead: the name on screen, and the English one if it differs.
+      content={card ? { source: card } : { fileIcon: app.path }}
+      title={card ? undefined : app.name}
+      keywords={app.systemName ? [app.name, app.systemName] : [app.name]}
+      // On every app in Multi-Move, or a row would grow with its first selection.
+      accessory={multiMove && { icon: isSelected ? Icon.CheckCircle : Icon.Circle }}
       actions={
         <ActionPanel>
           {multiMove && scope ? (

@@ -1,8 +1,8 @@
-import { Action, ActionPanel, Alert, confirmAlert, Grid, Icon, Image, Keyboard, useNavigation } from "@raycast/api";
-import { centreTitle } from "../core/centreTitle";
+import { Action, ActionPanel, Alert, confirmAlert, Grid, Icon, Keyboard, useNavigation } from "@raycast/api";
 import { newId } from "../core/id";
 import { createFolder, deleteFolder, moveFolder, renameFolder } from "../core/mutations";
 import { Folder } from "../core/types";
+import { CardImage } from "../services/cards";
 import { mutate } from "../store";
 import { FolderGrid } from "./FolderGrid";
 import { FolderNameForm } from "./FolderNameForm";
@@ -12,16 +12,13 @@ import { Mode, pluralizeApps } from "./mode";
 export function FolderItem({
   folder,
   mode,
-  iconPath,
-  firstAppIconPath,
+  card,
   onOpen,
 }: {
   folder: Folder;
   mode: Mode;
-  /** Composite 3×3 PNG, when one has been built for this folder's current apps. */
-  iconPath: string | undefined;
-  /** The first app's cached icon — the placeholder while the composite builds. */
-  firstAppIconPath: string | undefined;
+  /** Icons, name and count in one picture, once it has been drawn. */
+  card: CardImage | undefined;
   onOpen: () => void;
 }) {
   const { push } = useNavigation();
@@ -34,9 +31,8 @@ export function FolderItem({
   return (
     <Grid.Item
       id={folder.id}
-      title={centreTitle(folder.name)}
-      content={folderContent(folder, iconPath, firstAppIconPath)}
-      subtitle={centreTitle(pluralizeApps(folder.apps.length))}
+      content={card ? { source: card } : Icon.Folder}
+      title={card ? undefined : folder.name}
       actions={
         <ActionPanel>
           <Action title="Open Folder" icon={Icon.Folder} onAction={open} />
@@ -117,19 +113,4 @@ async function confirmDelete(folder: Folder): Promise<void> {
       primaryAction: { title: "Delete", style: Alert.ActionStyle.Destructive },
     }));
   if (confirmed) mutate((c) => deleteFolder(c, folder.id));
-}
-
-/**
- * Three tiers, best first: the composite, the first app's own icon while the
- * composite is still building, and a plain folder for an empty folder.
- */
-function folderContent(
-  folder: Folder,
-  iconPath: string | undefined,
-  firstAppIconPath: string | undefined,
-): Image.ImageLike {
-  if (iconPath) return { source: iconPath };
-  if (firstAppIconPath) return { source: firstAppIconPath };
-  if (folder.apps.length > 0) return { fileIcon: folder.apps[0].path };
-  return Icon.Folder;
 }

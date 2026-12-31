@@ -17,7 +17,7 @@ import { useSelection } from "./useSelection";
  */
 export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode }) {
   const { pop } = useNavigation();
-  const { config, appIcons } = useLaunchpad();
+  const { config, cards } = useLaunchpad();
   const selection = useSelection(folderId);
   const { isSearching, searchProps } = useAppSearch();
 
@@ -42,7 +42,8 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
   return (
     <Grid
       columns={8}
-      inset={Grid.Inset.Zero} // see TopGrid for why Zero
+      aspectRatio="3/4"
+      inset={Grid.Inset.Zero}
       navigationTitle={
         isMulti ? `${folder.name} — Multi-Move${selection.count > 0 ? ` (${selection.count})` : ""}` : folder.name
       }
@@ -55,14 +56,14 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
       }
     >
       {isSearching ? (
-        <SearchResults mode={mode} config={config} appIcons={appIcons} />
+        <SearchResults mode={mode} config={config} cards={cards} />
       ) : (
         <Grid.Section title={folder.name} subtitle={pluralizeApps(folder.apps.length)}>
           {folder.apps.map((app) => (
             <AppItem
               key={app.bundleId}
               app={app}
-              iconPath={appIcons[app.path]}
+              card={cards[app.bundleId]}
               scope={scope}
               config={config}
               multiMove={isMulti ? { selection, onDone: leaveMultiMove } : undefined}

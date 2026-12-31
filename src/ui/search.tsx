@@ -2,6 +2,7 @@ import { Grid } from "@raycast/api";
 import { useState } from "react";
 import { searchEntries } from "../core/search";
 import { LaunchpadConfig } from "../core/types";
+import { CardImage } from "../services/cards";
 import { AppItem } from "./AppItem";
 import { Mode } from "./mode";
 
@@ -26,11 +27,11 @@ export function useAppSearch() {
 export function SearchResults({
   mode,
   config,
-  appIcons,
+  cards,
 }: {
   mode: Mode;
   config: LaunchpadConfig;
-  appIcons: Record<string, string>;
+  cards: Record<string, CardImage>;
 }) {
   if (mode === "multi") {
     return <Grid.EmptyView title="No search in Multi-Move" description="Clear the text to go on selecting." />;
@@ -41,14 +42,7 @@ export function SearchResults({
     // keeps the cursor's row, and the heading makes that row the first result.
     <Grid.Section title="Results">
       {searchEntries(config).map(({ app, scope }) => (
-        <AppItem
-          key={app.bundleId}
-          app={app}
-          iconPath={appIcons[app.path]}
-          scope={scope}
-          config={config}
-          isSearchResult
-        />
+        <AppItem key={app.bundleId} app={app} card={cards[app.bundleId]} scope={scope} config={config} isSearchResult />
       ))}
     </Grid.Section>
   );

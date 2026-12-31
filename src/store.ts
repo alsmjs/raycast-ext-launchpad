@@ -1,17 +1,19 @@
 import { showToast, Toast } from "@raycast/api";
 import { useSyncExternalStore } from "react";
+import { cardsFor, changedCards } from "./core/cards";
 import { mergeInstalled } from "./core/sync";
-import { emptyConfig, Folder, LaunchpadConfig } from "./core/types";
+import { emptyConfig, LaunchpadConfig } from "./core/types";
+import { isOnDisk, listInstalled } from "./services/applications";
 import {
-  buildMissingAppIcons,
+  buildCards,
+  buildCardsSync,
+  CardImage,
   getIconAppearance,
-  lookupAppIcons,
-  pruneAppIcons,
+  lookupCards,
+  pruneCards,
   setIconAppearance,
   systemIconAppearance,
-} from "./services/appIcon";
-import { isOnDisk, listInstalled } from "./services/applications";
-import { buildFolderIcon, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
+} from "./services/cards";
 import { importLayout } from "./services/launchpadDb";
 import { log, markLaunch, pruneLog } from "./services/log";
 import { loadConfig, loadIconAppearance, saveConfig, saveIconAppearance } from "./services/storage";
@@ -36,14 +38,8 @@ import { timed } from "./services/proc";
 
 export interface LaunchpadState {
   config: LaunchpadConfig | null;
-  /** folderId → composite PNG path. Folders without one fall back to a plain icon. */
-  folderIcons: Record<string, string>;
-  /**
-   * app path → cached high-res PNG. Apps without one fall back to `fileIcon`.
-   * Untouched by `mutate`: moving an app doesn't change its icon, so user
-   * actions never pay for a lookup.
-   */
-  appIcons: Record<string, string>;
+  /** Card id → its picture. A cell without one shows the plain icon and a title. */
+  cards: Record<string, CardImage>;
   /**
    * Set only when there is no config to show at all — a first run whose import
    * failed. Without it the grid would spin forever. A failed sync over an
@@ -53,7 +49,7 @@ export interface LaunchpadState {
   loadError: string | null;
 }
 
-let state: LaunchpadState = { config: null, folderIcons: {}, appIcons: {}, loadError: null };
+let state: LaunchpadState = { config: null, cards: {}, loadError: null };
 const listeners = new Set<() => void>();
 
 function setState(patch: Partial<LaunchpadState>): void {
@@ -72,54 +68,6 @@ export function useLaunchpad(): LaunchpadState {
   return useSyncExternalStore(subscribe, () => state);
 }
 
-// ── Folder icons ───────────────────────────────────────────────────────────
-//
-// Two functions, deliberately different, and the difference is the whole point:
-//
-//   lookupFolderIcons        cache hits only, zero subprocesses
-//   computeFolderIconsSync   builds on a miss, blocking
-//
-// The blocking one is for config changes, where the composite has to be right in
-// the same render — moving an app and watching the folder icon catch up a beat
-// later is the thing this codebase refuses to ship. First paint uses the cheap
-// lookup and lets `fillMissingIcons` catch up.
-//
-// Both REPLACE the map rather than merging it, so a folder that just lost its
-// last app drops out and renders a plain folder icon on the next frame.
-
-function lookupFolderIcons(folders: Folder[]): Record<string, string> {
-  const icons: Record<string, string> = {};
-  for (const folder of folders) {
-    if (folder.apps.length === 0) continue;
-    const path = cachedFolderIcon(
-      folder.id,
-      folder.apps.map((a) => a.path),
-    );
-    if (path) icons[folder.id] = path;
-  }
-  return icons;
-}
-
-function computeFolderIconsSync(folders: Folder[]): Record<string, string> {
-  const icons: Record<string, string> = {};
-  for (const folder of folders) {
-    if (folder.apps.length === 0) continue;
-    const paths = folder.apps.map((a) => a.path);
-    const path = cachedFolderIcon(folder.id, paths) ?? buildFolderIcon(folder.id, paths);
-    if (path) icons[folder.id] = path;
-  }
-  return icons;
-}
-
-/** Every app the config knows about, hidden ones included so unhide is instant. */
-function allAppPaths(config: LaunchpadConfig): string[] {
-  return [
-    ...config.folders.flatMap((f) => f.apps.map((a) => a.path)),
-    ...config.uncategorized.map((a) => a.path),
-    ...config.hidden.map((a) => a.path),
-  ];
-}
-
 // ── Mutations ──────────────────────────────────────────────────────────────
 
 /**
@@ -128,7 +76,10 @@ function allAppPaths(config: LaunchpadConfig): string[] {
  *
  * The `next === current` check is what makes the pure mutations in
  * `core/mutations.ts` pay off: holding ⌥⇧← on the first app produces no render,
- * no icon rebuild and no write.
+ * no drawing and no write.
+ *
+ * Drawing blocks on purpose: moving an app and watching the folder catch up a beat
+ * later is the thing this codebase refuses to ship.
  */
 export function mutate(update: (config: LaunchpadConfig) => LaunchpadConfig): void {
   const current = state.config;
@@ -137,7 +88,9 @@ export function mutate(update: (config: LaunchpadConfig) => LaunchpadConfig): vo
   const next = update(current);
   if (next === current) return;
 
-  setState({ config: next, folderIcons: computeFolderIconsSync(next.folders) });
+  const cards = cardsFor(next);
+  buildCardsSync(changedCards(cardsFor(current), cards));
+  setState({ config: next, cards: lookupCards(cards) });
 
   saveConfig(next).catch(() => showToast({ style: Toast.Style.Failure, title: "Layout not saved" }));
 }
@@ -145,7 +98,6 @@ export function mutate(update: (config: LaunchpadConfig) => LaunchpadConfig): vo
 // ── Startup ────────────────────────────────────────────────────────────────
 
 let started = false;
-let iconsFilled = false;
 
 /**
  * Idempotent within a launch. (Each launch gets a fresh module instance —
@@ -178,11 +130,7 @@ async function bootstrap(): Promise<void> {
 
     if (cached) {
       // Paint from cache first, then ask Raycast what is installed.
-      setState({
-        config: cached,
-        folderIcons: lookupFolderIcons(cached.folders),
-        appIcons: lookupAppIcons(allAppPaths(cached)),
-      });
+      setState({ config: cached, cards: lookupCards(cardsFor(cached)) });
       markLaunch("list");
       // Logged only: nothing is lost, and the next launch tries again.
       await syncInstalled().catch((error) => log(`sync failed: ${errorMessage(error)}`));
@@ -191,11 +139,7 @@ async function bootstrap(): Promise<void> {
       // First ever launch: import the layout from the real Launchpad database.
       const installed = await listInstalled();
       const config: LaunchpadConfig = { ...emptyConfig(), ...importLayout(installed) };
-      setState({
-        config,
-        folderIcons: lookupFolderIcons(config.folders),
-        appIcons: lookupAppIcons(allAppPaths(config)),
-      });
+      setState({ config, cards: lookupCards(cardsFor(config)) });
       await saveConfig(config);
     }
   } catch (error) {
@@ -206,80 +150,35 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  // App icons first: they cover the whole grid, and a folder still waiting on
-  // its composite falls back to its first app's icon.
-  await fillMissingAppIcons();
-  await fillMissingIcons();
-
-  // Guarded: an empty list would make a sweep wipe its whole cache, and "we
-  // somehow have no config" is not a reason to throw the icons away.
-  if (state.config) {
-    pruneIconCache(state.config.folders);
-    pruneAppIcons(allAppPaths(state.config));
-  }
+  await fillMissingCards();
+  // Guarded: without a config, a sweep would wipe the whole cache.
+  if (state.config) pruneCards(cardsFor(state.config));
   pruneLog();
 }
 
 /**
- * Draw any app icon that isn't cached: every app on a cold cache, just the new
- * ones after a sync. Unlike folder composites this is safe to run after startup
- * too: it only ever swaps a blurry placeholder for the sharp version of the same
- * icon, so nothing visibly moves under the user.
- *
- * When the icon appearance changed in System Settings, that is every icon again.
- * The old set stays on screen until the new one is drawn, then apps and folders
- * switch in one go. Returns whether any icon changed.
+ * Draw the cards that aren't cached: all of them on a cold cache or when the icon
+ * appearance changed in System Settings. In the second case the old set stays on
+ * screen until the new one is ready. Returns whether any card changed.
  */
-async function fillMissingAppIcons(): Promise<boolean> {
+async function fillMissingCards(): Promise<boolean> {
   const config = state.config;
   if (!config) return false;
 
   const appearance = await systemIconAppearance();
   const restyled = appearance !== getIconAppearance();
-  const label = restyled ? `redraw app icons as ${appearance}` : "build app icons";
-  const built = await timed(label, () => buildMissingAppIcons(allAppPaths(config), appearance));
+  const label = restyled ? `redraw cards as ${appearance}` : "build cards";
+  const built = await timed(label, () => buildCards(cardsFor(config), appearance));
 
   if (!state.config || (!restyled && built === 0)) return false;
 
   setIconAppearance(appearance);
-  setState({
-    appIcons: lookupAppIcons(allAppPaths(state.config)),
-    ...(restyled && { folderIcons: computeFolderIconsSync(state.config.folders) }),
-  });
+  const cards = cardsFor(state.config);
+  // For what the user moved in the meantime, which was drawn in the old appearance.
+  if (restyled) buildCardsSync(cards);
+  setState({ cards: lookupCards(cards) });
   if (restyled) await saveIconAppearance(appearance);
   return true;
-}
-
-/**
- * Build the composites that weren't cached, once per session, letting input
- * through between folders.
- *
- * Restricted to startup on purpose: rebuilding asynchronously in the middle of a
- * user's edits would repaint folder cells underneath them.
- */
-async function fillMissingIcons(): Promise<void> {
-  if (iconsFilled) return;
-  iconsFilled = true;
-
-  const folders = state.config?.folders ?? [];
-  const missing = folders.filter((f) => f.apps.length > 0 && !state.folderIcons[f.id]);
-  if (missing.length === 0) return;
-
-  await timed(`build ${missing.length} folder icons`, async () => {
-    for (const f of missing) {
-      buildFolderIcon(
-        f.id,
-        f.apps.map((a) => a.path),
-      );
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-  });
-
-  // Re-derive from the cache rather than trusting the paths we just built: the
-  // user may have reorganised a folder while this was running, in which case the
-  // freshly-built composite is already the wrong one and the lookup will skip it.
-  const config = state.config;
-  if (config) setState({ folderIcons: lookupFolderIcons(config.folders) });
 }
 
 // ── System sync ────────────────────────────────────────────────────────────
@@ -288,18 +187,17 @@ async function fillMissingIcons(): Promise<void> {
 async function syncInstalled(): Promise<boolean> {
   const installed = await listInstalled();
 
-  // Read only now: the user may have moved things while the list was on its way.
-  const current = state.config;
-  if (!current) return false;
+  if (!state.config) return false;
+  const draft = mergeInstalled(state.config, installed, isOnDisk);
+  if (draft === state.config) return false;
+  // Drawn first, so a new app doesn't show up as a placeholder.
+  await buildCards(cardsFor(draft), getIconAppearance());
 
-  const next = mergeInstalled(current, installed, isOnDisk);
-  if (next === current) return false;
-
-  setState({
-    config: next,
-    folderIcons: computeFolderIconsSync(next.folders),
-    appIcons: lookupAppIcons(allAppPaths(next)),
-  });
+  // Merged again: the user may have moved things while the cards were drawn.
+  const next = mergeInstalled(state.config, installed, isOnDisk);
+  const cards = cardsFor(next);
+  buildCardsSync(changedCards(cardsFor(draft), cards));
+  setState({ config: next, cards: lookupCards(cards) });
   await saveConfig(next);
   return true;
 }
@@ -312,10 +210,9 @@ export async function rescanApplications(): Promise<void> {
   const toast = await showToast({ style: Toast.Style.Animated, title: "Rescanning applications…" });
   try {
     const changed = await syncInstalled();
-    const iconsChanged = await fillMissingAppIcons();
-    if (iconsChanged && state.config) setState({ folderIcons: computeFolderIconsSync(state.config.folders) });
+    const cardsChanged = await fillMissingCards();
     toast.style = Toast.Style.Success;
-    toast.title = changed || iconsChanged ? "Applications updated" : "Already up to date";
+    toast.title = changed || cardsChanged ? "Applications updated" : "Already up to date";
   } catch (error) {
     toast.style = Toast.Style.Failure;
     toast.title = "Rescan failed";

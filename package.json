@@ -21,13 +21,11 @@
     }
   ],
   "dependencies": {
-    "@raycast/api": "2.18.1",
-    "pngjs": "^7.0.0"
+    "@raycast/api": "2.18.1"
   },
   "devDependencies": {
     "@raycast/eslint-config": "2.2.0",
     "@types/node": "26.6.5",
-    "@types/pngjs": "^6.0.5",
     "@types/react": "19.3.0",
     "eslint": "10.17.0",
     "prettier": "3.9.6",

@@ -1,6 +1,6 @@
 import { Action, ActionPanel, confirmAlert, Grid, Icon } from "@raycast/api";
 import { useState } from "react";
-import { centreTitle } from "../core/centreTitle";
+import { HIDDEN_CARD_ID } from "../core/cards";
 import { unhideAll } from "../core/mutations";
 import { Scope } from "../core/types";
 import { logLaunch } from "../services/log";
@@ -15,7 +15,7 @@ import { useSelection } from "./useSelection";
 const TOP_LEVEL: Scope = { kind: "uncategorized" };
 
 export function TopGrid() {
-  const { config, folderIcons, appIcons, loadError } = useLaunchpad();
+  const { config, cards, loadError } = useLaunchpad();
   const [mode, setMode] = useState<Mode>("app");
   const selection = useSelection("uncategorized");
   const { isSearching, searchProps } = useAppSearch();
@@ -50,7 +50,8 @@ export function TopGrid() {
     // 2.18.1 swallows every ⌘ shortcut, waiting for the pinned item to come back.
     <Grid
       columns={8}
-      // App icons bring their own margin, and folder composites get one from PAD.
+      // The shape of a card, which fills its cell.
+      aspectRatio="3/4"
       inset={Grid.Inset.Zero}
       onSelectionChange={(id) => {
         if (id) logLaunch();
@@ -80,7 +81,7 @@ export function TopGrid() {
       }
     >
       {isSearching ? (
-        <SearchResults mode={mode} config={config} appIcons={appIcons} />
+        <SearchResults mode={mode} config={config} cards={cards} />
       ) : (
         <>
           {config.folders.length > 0 && (
@@ -90,8 +91,7 @@ export function TopGrid() {
                   key={folder.id}
                   folder={folder}
                   mode={mode}
-                  iconPath={folderIcons[folder.id]}
-                  firstAppIconPath={folder.apps[0] && appIcons[folder.apps[0].path]}
+                  card={cards[folder.id]}
                   // Entering a folder in Multi-Move moves the selection scope with it.
                   onOpen={selection.clear}
                 />
@@ -105,7 +105,7 @@ export function TopGrid() {
                 <AppItem
                   key={app.bundleId}
                   app={app}
-                  iconPath={appIcons[app.path]}
+                  card={cards[app.bundleId]}
                   scope={TOP_LEVEL}
                   config={config}
                   multiMove={isMulti ? { selection, onDone: leaveMultiMove } : undefined}
@@ -118,8 +118,7 @@ export function TopGrid() {
             <Grid.Section title="">
               <Grid.Item
                 id="hidden"
-                title={centreTitle(`${config.hidden.length} hidden ${config.hidden.length === 1 ? "app" : "apps"}`)}
-                content={Icon.Eye}
+                content={cards[HIDDEN_CARD_ID] ? { source: cards[HIDDEN_CARD_ID] } : Icon.Eye}
                 actions={
                   <ActionPanel>
                     <Action

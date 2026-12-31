@@ -1,14 +1,13 @@
 import { showToast, Toast } from "@raycast/api";
 import { useSyncExternalStore } from "react";
-import { needsFullScan } from "./core/appScan";
 import { mergeInstalled } from "./core/sync";
 import { emptyConfig, Folder, LaunchpadConfig } from "./core/types";
 import { buildMissingAppIcons, lookupAppIcons, pruneAppIcons } from "./services/appIcon";
-import { currentScanSignature, listInstalled } from "./services/applications";
+import { isOnDisk, listInstalled } from "./services/applications";
 import { buildFolderIcon, cachedFolderIcon, pruneIconCache } from "./services/folderIcon";
 import { importLayout } from "./services/launchpadDb";
 import { log, markLaunch, pruneLog } from "./services/log";
-import { loadConfig, loadScanState, saveConfig, saveScanState } from "./services/storage";
+import { loadConfig, saveConfig } from "./services/storage";
 import { timed } from "./services/proc";
 
 /**
@@ -38,17 +37,16 @@ export interface LaunchpadState {
    * actions never pay for a lookup.
    */
   appIcons: Record<string, string>;
-  isSyncing: boolean;
   /**
    * Set only when there is no config to show at all — a first run whose import
    * failed. Without it the grid would spin forever. A failed sync over an
    * existing config is not a load error: the cached layout is still correct
-   * enough to use, so that case is reported with a toast instead.
+   * enough to use, so that case only goes to the log.
    */
   loadError: string | null;
 }
 
-let state: LaunchpadState = { config: null, folderIcons: {}, appIcons: {}, isSyncing: false, loadError: null };
+let state: LaunchpadState = { config: null, folderIcons: {}, appIcons: {}, loadError: null };
 const listeners = new Set<() => void>();
 
 function setState(patch: Partial<LaunchpadState>): void {
@@ -171,8 +169,7 @@ async function bootstrap(): Promise<void> {
     markLaunch("config");
 
     if (cached) {
-      // Paint from cache first — no subprocesses, no LaunchServices — then
-      // decide whether the system even needs re-scanning.
+      // Paint from cache first, then ask Raycast what is installed.
       setState({
         config: cached,
         folderIcons: lookupFolderIcons(cached.folders),
@@ -180,7 +177,8 @@ async function bootstrap(): Promise<void> {
       });
       markLaunch("list");
       // Logged only: nothing is lost, and the next launch tries again.
-      await syncIfStale().catch((error) => log(`scan failed: ${errorMessage(error)}`));
+      await syncInstalled().catch((error) => log(`sync failed: ${errorMessage(error)}`));
+      markLaunch("sync");
     } else {
       // First ever launch: import the layout from the real Launchpad database.
       const installed = await listInstalled();
@@ -191,7 +189,6 @@ async function bootstrap(): Promise<void> {
         appIcons: lookupAppIcons(allAppPaths(config)),
       });
       await saveConfig(config);
-      await saveScanState({ signature: currentScanSignature(), lastFullScanAt: Date.now() });
     }
   } catch (error) {
     // Deliberately nothing is saved here. Persisting an empty config would make
@@ -221,12 +218,13 @@ async function bootstrap(): Promise<void> {
  * startup too: it only ever swaps a blurry placeholder for the sharp version
  * of the same icon, so nothing visibly moves under the user.
  */
-async function fillMissingAppIcons(): Promise<void> {
+async function fillMissingAppIcons(): Promise<number> {
   const config = state.config;
-  if (!config) return;
+  if (!config) return 0;
 
   const built = await timed("build app icons", () => buildMissingAppIcons(allAppPaths(config)));
   if (built > 0 && state.config) setState({ appIcons: lookupAppIcons(allAppPaths(state.config)) });
+  return built;
 }
 
 /**
@@ -263,60 +261,41 @@ async function fillMissingIcons(): Promise<void> {
 
 // ── System sync ────────────────────────────────────────────────────────────
 
-/**
- * Re-scan only when something in the app directories actually moved.
- *
- * Installing an app is a rare event; opening this command is not. Fingerprinting
- * the directories costs a few `readdirSync` calls, which is a rounding error
- * next to a full LaunchServices enumeration plus an `mdls` batch on every open.
- */
-async function syncIfStale(): Promise<void> {
-  const signature = currentScanSignature();
-  const previous = await loadScanState();
-  if (!needsFullScan(previous, signature, Date.now())) return;
-  await runSync(signature);
+/** Follow Raycast's list of installed apps. Returns whether the layout changed. */
+async function syncInstalled(): Promise<boolean> {
+  const installed = await listInstalled();
+
+  // Read only now: the user may have moved things while the list was on its way.
+  const current = state.config;
+  if (!current) return false;
+
+  const next = mergeInstalled(current, installed, isOnDisk);
+  if (next === current) return false;
+
+  setState({
+    config: next,
+    folderIcons: computeFolderIconsSync(next.folders),
+    appIcons: lookupAppIcons(allAppPaths(next)),
+  });
+  await saveConfig(next);
+  return true;
 }
 
-/** Manual escape hatch for apps installed somewhere the fingerprint can't see. */
+/**
+ * What every open does, on demand: for an app installed while the grid is open,
+ * a changed system language, or an icon that is missing.
+ */
 export async function rescanApplications(): Promise<void> {
   const toast = await showToast({ style: Toast.Style.Animated, title: "Rescanning applications…" });
   try {
-    const changed = await runSync(currentScanSignature());
-    if (changed) await fillMissingAppIcons();
+    const changed = await syncInstalled();
+    const built = await fillMissingAppIcons();
+    if (built > 0 && state.config) setState({ folderIcons: computeFolderIconsSync(state.config.folders) });
     toast.style = Toast.Style.Success;
-    toast.title = changed ? "Applications updated" : "Already up to date";
+    toast.title = changed || built > 0 ? "Applications updated" : "Already up to date";
   } catch (error) {
     toast.style = Toast.Style.Failure;
     toast.title = "Rescan failed";
     toast.message = errorMessage(error);
-  }
-}
-
-async function runSync(signature: string): Promise<boolean> {
-  if (!state.config) return false;
-  markLaunch("scan");
-  setState({ isSyncing: true });
-
-  try {
-    const installed = await listInstalled();
-
-    // Re-read: the user may have moved things while the scan was running.
-    const current = state.config;
-    if (!current) return false;
-
-    const next = mergeInstalled(current, installed);
-    if (next !== current) {
-      setState({
-        config: next,
-        folderIcons: computeFolderIconsSync(next.folders),
-        appIcons: lookupAppIcons(allAppPaths(next)),
-      });
-      await saveConfig(next);
-    }
-
-    await saveScanState({ signature, lastFullScanAt: Date.now() });
-    return next !== current;
-  } finally {
-    setState({ isSyncing: false });
   }
 }

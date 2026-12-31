@@ -7,7 +7,7 @@
 export interface AppEntry {
   /** Primary key. Everything is keyed off this; `name` and `path` are re-resolved on every sync. */
   bundleId: string;
-  /** What the user sees. Localized (`kMDItemDisplayName` / `Application.localizedName`). */
+  /** What the user sees: Raycast's `localizedName`. */
   name: string;
   /**
    * The English bundle name, when it differs from `name`. Fed to `Grid.Item`'s
@@ -27,8 +27,8 @@ export interface Folder {
 /**
  * Per-app launch customization. Deliberately stored in a top-level map keyed by
  * bundleId rather than on `AppEntry`: an `AppEntry` is a projection of system
- * state and gets filtered out by `mergeInstalled` when a scan doesn't return
- * the app, whereas an override is user intent and must survive that.
+ * state and goes when the app is uninstalled, whereas an override is user intent
+ * and is still there after a reinstall.
  */
 export interface LaunchOverride {
   /** Read the system proxy at launch time and inject HTTPS_PROXY / HTTP_PROXY / NO_PROXY. */
@@ -45,7 +45,7 @@ export interface LaunchpadConfig {
   folders: Folder[];
   /** Apps not in any folder. New installs land at the start. */
   uncategorized: AppEntry[];
-  /** Full entries so unhide can restore name/path without a re-scan. */
+  /** Full entries: search shows and opens them. */
   hidden: AppEntry[];
   /** key = bundleId. Never garbage-collected when an app is uninstalled. */
   launchOverrides: Record<string, LaunchOverride>;

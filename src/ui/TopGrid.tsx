@@ -13,7 +13,7 @@ import { useSelection } from "./useSelection";
 const TOP_LEVEL: Scope = { kind: "uncategorized" };
 
 export function TopGrid() {
-  const { config, folderIcons, appIcons, isSyncing, loadError } = useLaunchpad();
+  const { config, folderIcons, appIcons, loadError } = useLaunchpad();
   const [mode, setMode] = useState<Mode>("app");
   const selection = useSelection("uncategorized");
   const [selectedItemId, setSelectedItemId] = useState<string | undefined>();
@@ -112,7 +112,6 @@ export function TopGrid() {
       // the two edges back together. (macOS icon assets carry their own internal
       // padding, so a little offset remains and can't be removed for fileIcons.)
       inset={Grid.Inset.Zero}
-      isLoading={isSyncing}
       // See FolderGrid: keeps the cursor on an app after a reorder.
       selectedItemId={selectedItemId}
       onSelectionChange={(id) => {

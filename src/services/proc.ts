@@ -4,9 +4,9 @@ import { log } from "./log";
 /**
  * Every subprocess in this extension goes through here.
  *
- * Two rules, applied uniformly: a timeout (a wedged `mdls` must never wedge the
- * grid) and failure-as-null (each caller already has a sensible fallback — the
- * bundle name, the plain `open`, an empty icon cell — so throwing would only
+ * Two rules, applied uniformly: a timeout (a wedged `sips` must never wedge the
+ * grid) and failure-as-null (each caller already has a sensible fallback — a flat
+ * import, the plain `open`, an empty icon cell — so throwing would only
  * force the same try/catch to be written six times).
  *
  * `execFile` rather than `exec`: arguments are passed as an array, so app paths
@@ -25,7 +25,6 @@ import { log } from "./log";
 export const BIN = {
   getconf: "/usr/bin/getconf",
   lsappinfo: "/usr/bin/lsappinfo",
-  mdls: "/usr/bin/mdls",
   open: "/usr/bin/open",
   plutil: "/usr/bin/plutil",
   scutil: "/usr/sbin/scutil",
@@ -62,28 +61,6 @@ export function run(command: BinPath, args: string[], timeout = DEFAULT_TIMEOUT_
     logFailure(command, error);
     return null;
   }
-}
-
-/**
- * Like `runAsync`, but a non-zero exit still returns whatever reached stdout.
- *
- * For batch tools that fail *part-way*. `mdls` given one missing path among a
- * hundred prints the results it had, then the error, then exits 1 without
- * touching the rest — so treating the exit code as all-or-nothing throws away
- * every name it did resolve. Returns null only when there is no output at all
- * (spawn failure, timeout before any write).
- */
-export function runKeepingPartialOutput(
-  command: BinPath,
-  args: string[],
-  timeout = DEFAULT_TIMEOUT_MS,
-): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(command, args, { encoding: "utf8", timeout }, (error, stdout) => {
-      if (error) logFailure(command, error);
-      resolve(stdout || null);
-    });
-  });
 }
 
 export function runAsync(command: BinPath, args: string[], timeout = DEFAULT_TIMEOUT_MS): Promise<string | null> {

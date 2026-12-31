@@ -5,7 +5,7 @@ export interface InstalledApp {
   bundleId: string;
   /** The English bundle name. */
   name: string;
-  /** The locale-aware display name; equals `name` when the app isn't localized. */
+  /** The name macOS shows; equals `name` when the app isn't localized. */
   localizedName: string;
   path: string;
 }
@@ -36,24 +36,23 @@ export function toEntry(app: InstalledApp): AppEntry {
 }
 
 /**
- * Reconcile the stored config against what is actually installed.
+ * Reconcile the stored config against Raycast's list of installed apps.
  *
- * Three rules here are load-bearing safety nets, not incidental details:
+ * An app counts as uninstalled only when it is missing from the list *and* from
+ * disk. The list alone isn't proof: it can come back empty or partial, and an app
+ * dropped by mistake returns at the front of the top level, its folder forgotten.
  *
- *   1. An empty scan removes nothing. If `getApplications()` returns nothing
- *      (transient failure, permissions), we keep the user's entire layout
- *      rather than wiping it.
- *   2. `hidden` is never filtered by installed-ness. `getApplications()` omits
- *      some system apps, and filtering would make them vanish permanently with
- *      no way to unhide them.
- *   3. `launchOverrides` is carried through untouched, including for apps that
- *      are no longer installed — it is user intent, not a projection of system
- *      state.
+ * `launchOverrides` is carried through untouched, uninstalled apps included: it
+ * is user intent, not a projection of system state.
  *
  * Returns the *same* config reference when nothing changed, so a routine open
  * of the extension costs no re-render and no write.
  */
-export function mergeInstalled(config: LaunchpadConfig, installed: InstalledApp[]): LaunchpadConfig {
+export function mergeInstalled(
+  config: LaunchpadConfig,
+  installed: InstalledApp[],
+  isOnDisk: (path: string) => boolean,
+): LaunchpadConfig {
   const apps = dedupeInstalled(installed);
   const metaById = new Map(apps.map((a) => [a.bundleId, a]));
 
@@ -63,26 +62,22 @@ export function mergeInstalled(config: LaunchpadConfig, installed: InstalledApp[
     ...config.folders.flatMap((f) => f.apps.map((a) => a.bundleId)),
   ]);
 
-  /** Refresh the display name and path — both change across app updates and renames. */
-  const updateMeta = (entries: AppEntry[]): AppEntry[] =>
-    entries.map((e) => {
-      const sys = metaById.get(e.bundleId);
-      return sys ? toEntry(sys) : e;
+  /** Drop uninstalled apps; refresh name and path, which change across updates and renames. */
+  const refresh = (entries: AppEntry[]): AppEntry[] =>
+    entries.flatMap((e) => {
+      const app = metaById.get(e.bundleId);
+      if (app) return [toEntry(app)];
+      return isOnDisk(e.path) ? [e] : [];
     });
-
-  /** Rule 1: an empty scan is treated as "no information", not "nothing is installed". */
-  const filterInstalled = (entries: AppEntry[]): AppEntry[] =>
-    metaById.size === 0 ? entries : entries.filter((e) => metaById.has(e.bundleId));
 
   const newApps = apps.filter((a) => !known.has(a.bundleId)).map(toEntry);
 
   const next: LaunchpadConfig = {
     ...config,
-    folders: config.folders.map((f) => ({ ...f, apps: updateMeta(filterInstalled(f.apps)) })),
+    folders: config.folders.map((f) => ({ ...f, apps: refresh(f.apps) })),
     // Newly-installed apps go to the front so they're the first thing seen.
-    uncategorized: [...newApps, ...updateMeta(filterInstalled(config.uncategorized))],
-    hidden: updateMeta(config.hidden), // rule 2
-    launchOverrides: config.launchOverrides, // rule 3
+    uncategorized: [...newApps, ...refresh(config.uncategorized)],
+    hidden: refresh(config.hidden),
   };
 
   return equalConfig(config, next) ? config : next;

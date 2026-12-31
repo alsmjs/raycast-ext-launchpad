@@ -44,50 +44,58 @@ describe("dedupeInstalled", () => {
 
 describe("mergeInstalled", () => {
   const all = [installed("a"), installed("b"), installed("x"), installed("h")];
+  const gone = () => false;
+  const onDisk = () => true;
 
   it("returns the same reference when nothing changed", () => {
     const config = base();
-    expect(mergeInstalled(config, all)).toBe(config);
+    expect(mergeInstalled(config, all, gone)).toBe(config);
   });
 
   it("prepends newly installed apps to the top level", () => {
-    const next = mergeInstalled(base(), [...all, installed("new")]);
+    const next = mergeInstalled(base(), [...all, installed("new")], gone);
     expect(next.uncategorized.map((a) => a.bundleId)).toEqual(["new", "x"]);
   });
 
   it("removes uninstalled apps from folders and the top level", () => {
-    const next = mergeInstalled(base(), [installed("a"), installed("h")]);
+    const next = mergeInstalled(base(), [installed("a"), installed("h")], gone);
     expect(next.folders[0].apps.map((a) => a.bundleId)).toEqual(["a"]);
     expect(next.uncategorized).toEqual([]);
   });
 
-  // Safety net 1 — an empty scan must not be read as "nothing is installed".
-  it("changes nothing when the scan comes back empty", () => {
+  // Raycast can answer with an empty or partial list. Dropping an app over that
+  // would lose its place in a folder for good.
+  it("keeps apps the list leaves out while they are still on disk", () => {
     const config = base();
-    expect(mergeInstalled(config, [])).toBe(config);
+    expect(mergeInstalled(config, [], onDisk)).toBe(config);
+    expect(mergeInstalled(config, [installed("a")], onDisk)).toBe(config);
   });
 
-  // Safety net 2 — getApplications() omits some system apps; filtering would
-  // make them disappear with no way to unhide them.
-  it("never drops hidden apps, even when the scan doesn't list them", () => {
-    const next = mergeInstalled(base(), [installed("a"), installed("b"), installed("x")]);
-    expect(next.hidden.map((a) => a.bundleId)).toEqual(["h"]);
+  // Search finds hidden apps, so an uninstalled one must not linger there.
+  it("removes hidden apps only once they are gone from disk too", () => {
+    const list = [installed("a"), installed("b"), installed("x")];
+    expect(mergeInstalled(base(), list, onDisk).hidden.map((a) => a.bundleId)).toEqual(["h"]);
+    expect(mergeInstalled(base(), list, gone).hidden).toEqual([]);
   });
 
-  // Safety net 3 — overrides are user intent, not a projection of system state.
+  // Overrides are user intent, not a projection of system state.
   it("keeps launch overrides for apps that are no longer installed", () => {
-    const next = mergeInstalled(base(), [installed("x")]);
+    const next = mergeInstalled(base(), [installed("x")], gone);
     expect(next.folders[0].apps).toEqual([]);
     expect(next.launchOverrides).toEqual({ a: { injectSystemProxy: true } });
   });
 
   it("refreshes name and path after an update or rename", () => {
-    const next = mergeInstalled(base(), [
-      installed("a", { name: "Renamed", localizedName: "Renamed", path: "/Applications/Renamed.app" }),
-      installed("b"),
-      installed("x"),
-      installed("h"),
-    ]);
+    const next = mergeInstalled(
+      base(),
+      [
+        installed("a", { name: "Renamed", localizedName: "Renamed", path: "/Applications/Renamed.app" }),
+        installed("b"),
+        installed("x"),
+        installed("h"),
+      ],
+      gone,
+    );
     expect(next.folders[0].apps[0]).toEqual({
       bundleId: "a",
       name: "Renamed",
@@ -96,18 +104,17 @@ describe("mergeInstalled", () => {
   });
 
   it("stores the English name as systemName only when it differs", () => {
-    const next = mergeInstalled(base(), [
-      installed("a", { name: "Passwords", localizedName: "密码" }),
-      installed("b"),
-      installed("x"),
-      installed("h"),
-    ]);
+    const next = mergeInstalled(
+      base(),
+      [installed("a", { name: "Passwords", localizedName: "密码" }), installed("b"), installed("x"), installed("h")],
+      gone,
+    );
     expect(next.folders[0].apps[0]).toMatchObject({ name: "密码", systemName: "Passwords" });
     expect(next.folders[0].apps[1].systemName).toBeUndefined();
   });
 
   it("collapses duplicate installs instead of creating duplicate grid entries", () => {
-    const next = mergeInstalled(base(), [...all, installed("new"), installed("new", { path: "/dup.app" })]);
+    const next = mergeInstalled(base(), [...all, installed("new"), installed("new", { path: "/dup.app" })], gone);
     expect(next.uncategorized.map((a) => a.bundleId)).toEqual(["new", "x"]);
   });
 });

@@ -1,4 +1,5 @@
 import { Action, ActionPanel, Alert, confirmAlert, Grid, Icon, Image, Keyboard, useNavigation } from "@raycast/api";
+import { centreTitle } from "../core/centreTitle";
 import { newId } from "../core/id";
 import { createFolder, deleteFolder, moveFolder, renameFolder } from "../core/mutations";
 import { Folder } from "../core/types";
@@ -33,9 +34,9 @@ export function FolderItem({
   return (
     <Grid.Item
       id={folder.id}
-      title={folder.name}
+      title={centreTitle(folder.name)}
       content={folderContent(folder, iconPath, firstAppIconPath)}
-      subtitle={pluralizeApps(folder.apps.length)}
+      subtitle={centreTitle(pluralizeApps(folder.apps.length))}
       actions={
         <ActionPanel>
           <Action title="Open Folder" icon={Icon.Folder} onAction={open} />

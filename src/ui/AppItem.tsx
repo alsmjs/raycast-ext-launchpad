@@ -1,4 +1,5 @@
 import { Action, ActionPanel, Grid, Icon, Keyboard, showHUD, showToast, useNavigation } from "@raycast/api";
+import { centreTitle } from "../core/centreTitle";
 import { newId } from "../core/id";
 import { createFolder, hideApps, moveApps, reorderApp, toggleSystemProxyInjection } from "../core/mutations";
 import { AppEntry, isOverrideActive, LaunchpadConfig, Scope } from "../core/types";
@@ -9,6 +10,9 @@ import { GlobalActions } from "./GlobalActions";
 import { pluralizeAppsTitleCase } from "./mode";
 import { MoveToFolderAction } from "./MoveToFolderAction";
 import { Selection } from "./useSelection";
+
+/** What an accessory takes from the title's line: 16 px, and 6 px around it. */
+const CHECKMARK_WIDTH = 22;
 
 /**
  * One app cell, shared by the top-level grid, the folder grid and the search
@@ -44,6 +48,7 @@ export function AppItem({
   const injects = isOverrideActive(override);
   const proxyOn = override?.injectSystemProxy === true;
   const inFolder = scope?.kind === "folder";
+  const isSelected = multiMove?.selection.has(app.bundleId);
 
   return (
     <Grid.Item
@@ -54,7 +59,10 @@ export function AppItem({
       // A title prefix rather than an `accessory`: no extra render node, no
       // change to the cell's height, and Raycast still substring-matches the
       // name in the search bar.
-      title={injects ? `🌐 ${app.name}` : app.name}
+      title={centreTitle(injects ? `🌐 ${app.name}` : app.name, {
+        beside: isSelected ? CHECKMARK_WIDTH : 0,
+        searched: isSearchResult,
+      })}
       // `Application.name` is the English bundle name; `app.name` is what macOS
       // displays. Without this, a localized app ("密码") is unreachable by typing
       // the name printed in its own docs ("Passwords").
@@ -62,7 +70,7 @@ export function AppItem({
       // Our own copy rather than `fileIcon`, which Raycast 2 renders too small for
       // a grid cell. `fileIcon` remains the fallback until the PNG exists.
       content={iconPath ? { source: iconPath } : { fileIcon: app.path }}
-      accessory={multiMove?.selection.has(app.bundleId) ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
+      accessory={isSelected ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
       actions={
         <ActionPanel>
           {multiMove && scope ? (

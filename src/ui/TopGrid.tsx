@@ -1,5 +1,6 @@
 import { Action, ActionPanel, confirmAlert, Grid, Icon } from "@raycast/api";
 import { useState } from "react";
+import { centreTitle } from "../core/centreTitle";
 import { unhideAll } from "../core/mutations";
 import { Scope } from "../core/types";
 import { logLaunch } from "../services/log";
@@ -49,11 +50,7 @@ export function TopGrid() {
     // 2.18.1 swallows every ⌘ shortcut, waiting for the pinned item to come back.
     <Grid
       columns={8}
-      // Zero, not Small: Raycast aligns an item's title to the *cell* edge while
-      // `inset` pulls the content inward, so any inset shows up as the title
-      // sitting visibly left of the icon. Letting the content fill the cell puts
-      // the two edges back together. (macOS icon assets carry their own internal
-      // padding, so a little offset remains and can't be removed for fileIcons.)
+      // App icons bring their own margin, and folder composites get one from PAD.
       inset={Grid.Inset.Zero}
       onSelectionChange={(id) => {
         if (id) logLaunch();
@@ -121,7 +118,7 @@ export function TopGrid() {
             <Grid.Section title="">
               <Grid.Item
                 id="hidden"
-                title={`${config.hidden.length} hidden ${config.hidden.length === 1 ? "app" : "apps"}`}
+                title={centreTitle(`${config.hidden.length} hidden ${config.hidden.length === 1 ? "app" : "apps"}`)}
                 content={Icon.Eye}
                 actions={
                   <ActionPanel>

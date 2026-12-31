@@ -17,9 +17,8 @@ export const COLS = 3;
 /**
  * Transparent margin around the 3×3 block.
  *
- * The grids render with `Grid.Inset.Zero`, which is what lines an app's icon up
- * with its title — but it also means a folder's composite fills the cell edge to
- * edge. Next to app icons that occupy only ~80% of their cell (macOS icon assets
+ * The grids render with `Grid.Inset.Zero`, so a folder's composite fills the cell
+ * edge to edge. Next to app icons that occupy only ~80% of their cell (macOS icon assets
  * carry that much internal padding of their own) a full-bleed composite reads as
  * oversized and heavy.
  *

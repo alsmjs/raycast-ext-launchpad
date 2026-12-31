@@ -14,9 +14,13 @@ welcome if it stays within the official API; agree on it with the user first.
 - **No drag-and-drop.** Neither `Grid` nor `Grid.Item` has a prop for it, so an app
   moves one slot at a time. Untried idea: pick an app up with one action, move the
   cursor, drop it with another. `onSelectionChange` already reports the cursor.
-- **Titles can't be centred.** They sit at the cell's left edge and no prop changes
-  that. Baking the name into an SVG `content` would centre it, but Raycast searches
-  `title` and `keywords`, and every app would need its own image.
+- **Titles can't be centred.** Worked around with leading spaces (Titles in
+  `CLAUDE.md`), which leans on Raycast's font and cell width. After an upgrade,
+  check that names are still centred.
+- **The tile behind a cell can't be hidden**, nor the selection ring moved onto the
+  icon. The user would like both, as in the Apps view in macOS, but only together: a
+  ring around an invisible tile looks odd. Covering the tile with bigger icons was
+  tried and turned down.
 - **Raycast's own search can't be called from an extension.** Usage ranking and the
   aliases set in Raycast aren't exposed either, so search here ranks by name only.
   Counting opens ourselves would mean replacing the built-in filtering, which runs

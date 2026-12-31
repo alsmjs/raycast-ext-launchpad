@@ -23,7 +23,8 @@ A Raycast extension that brings back Launchpad, which macOS 26 Tahoe removed: in
 
 - Into a folder: at the **end**. Out of a folder, folder deleted, unhidden, newly installed: at the **front** of the top level, where it is easy to spot.
 - Folders come before apps; a new folder goes last. `⌥⇧←/→` moves one slot.
-- 8 columns, with no setting, even if Raycast allows more one day.
+- 8 columns, with no setting, even if Raycast allows more one day. Names too long for a cell are cut off (the user's choice, 2026-12-31, over a second line).
+- Names are centred under their icons, like the Apps view in macOS.
 - One cell per bundle id, however many copies are on disk.
 - **The layout survives a bad answer from Raycast.** An app counts as uninstalled only when it is missing from Raycast's list *and* from disk, hidden apps included.
 - Hidden apps come back all at once, through Unhide All. Hiding is for clutter one rarely revisits, so there is no screen to browse it.
@@ -75,7 +76,7 @@ src/
   launchpad.tsx     entry; starts the load at module scope, before React renders
   store.ts          the one copy of the state, outside React
   core/             pure logic: no Raycast, React or fs, so it runs under vitest
-    types, mutations, sync, search, migrate
+    types, mutations, sync, search, migrate, centreTitle
     dbRows          Launchpad DB rows → layout
     proxy           `scutil --proxy` output → variables
     iconCache, composite, id
@@ -99,7 +100,9 @@ src/
 
 **Folder icons.** Composites are drawn from the app-icon cache. First paint only looks them up; a config change builds synchronously, because the icon has to be right in that frame (19–36 ms). Missing ones are built once per session at startup, not later, so cells don't repaint under the user. The map is replaced, never merged, so an emptied folder loses its icon.
 
-**Inset.** `Grid.Inset.Zero` and `composite.PAD` go together: titles align to the cell edge, so an inset makes names look shifted left of their icons. App icons bring their own margin; composites get theirs from `PAD`. Change one and the other has to follow, with a new `ICON_CACHE_VERSION`.
+**Tile and inset.** Raycast puts a rounded tile behind every cell and the selection ring on its edge; neither can be turned off or moved. Cropping the icons to cover the tile was tried on 2026-12-31: the icons came out big and crowded, and the user turned it down. With `Grid.Inset.Zero`, app icons bring their own margin and composites get theirs from `PAD`. Change one and the other has to follow, with a new `ICON_CACHE_VERSION`.
+
+**Titles** are centred with leading spaces (`centreTitle.ts`), to within a pixel in the layout. Search results may only use U+205F, which Raycast drops before matching: with it, 2001 inputs gave the same results in the same order, while other spaces reorder them. It is 3.8 px wide and the only blank character of its kind in WebKit, so results lean up to that much to the left (left rather than right is the user's choice).
 
 **Free to change.** These work but aren't product behaviour: the `🌐` title prefix (the user needs to see which apps are injected, in whatever form), injecting nothing for a SOCKS-only or PAC setup, and a reinstalled app landing at the front instead of in its old folder.
 

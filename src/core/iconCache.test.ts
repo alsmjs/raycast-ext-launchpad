@@ -44,7 +44,7 @@ describe("appIconKey", () => {
   });
 
   // An app update rewrites Info.plist, so a changed icon gets a new key and is
-  // re-extracted rather than served stale.
+  // redrawn rather than served stale.
   it("changes when the app is updated", () => {
     expect(appIconKey(path, 1000)).not.toBe(appIconKey(path, 2000));
   });

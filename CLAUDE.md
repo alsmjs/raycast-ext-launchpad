@@ -78,11 +78,11 @@ src/
     types, mutations, sync, search, migrate
     dbRows          Launchpad DB rows → layout
     proxy           `scutil --proxy` output → variables
-    iconCache, composite, concurrency, id
+    iconCache, composite, id
   services/         side effects, one external dependency per file
     applications    Raycast's app list
     launcher        open / open --env / lsappinfo
-    appIcon, folderIcon, icns    PNGs cached in the support directory
+    appIcon, folderIcon    PNGs cached in the support directory
     launchpadDb, storage, log, proc
   ui/               grids read the store; cells take props
 ```
@@ -93,7 +93,7 @@ src/
 
 **Search.** `ui/search.tsx`, shared by both grids. While there is text it renders `searchEntries(config)` flat and leaves matching and ranking to Raycast. Results have no move left/right, since the order isn't on screen. Hidden apps offer only Open and the proxy toggle.
 
-**App icons.** `{ fileIcon }` is blurry in a grid cell, so each icon is extracted from the `.icns` at 256 px. The key is path + `Info.plist` mtime: a lookup is one `stat`, and an update re-extracts by itself. An app without an `.icns` gets a `.none` marker; a failed conversion doesn't, so it is retried.
+**App icons.** `{ fileIcon }` is blurry in a grid cell, so each icon is drawn at 256 px and cached. It comes from macOS (`NSWorkspace.iconForFile`, through one `osascript` per batch), so it matches the Dock. The key is path + `Info.plist` mtime: a lookup is one `stat`, and an update redraws by itself. All 105 take 1–2 s from cold, once; a folder's nine about 0.15 s.
 
 **Folder icons.** Composites are drawn from the app-icon cache. First paint only looks them up; a config change builds synchronously, because the icon has to be right in that frame (19–36 ms). Missing ones are built once per session at startup, not later, so cells don't repaint under the user. The map is replaced, never merged, so an emptied folder loses its icon.
 
@@ -124,6 +124,8 @@ src/
 ### macOS
 
 - `open()` gives an app launchd's environment. `open --env` adds variables and the app still belongs to launchd. For an app that is already running it does nothing, and still exits 0.
+- An app's `.icns` isn't always its icon. Books ships an empty one, and Phone, Clock and Dictionary an older design; the real one is in `Assets.car`, which only macOS renders. Reading the `.icns` was how icons worked until 2026-12-31.
+- `iconForFile` should follow the icon style chosen in System Settings, and the cache wouldn't notice a change (not tried). Deleting `app-icons` in the support directory redraws everything.
 - `lsappinfo find bundleid=…` tells whether an app runs. `lsappinfo info -app` prints nothing when several processes share the id (Docker). BSD `pgrep -f` ignores `^` and matches our own command line.
 - reqwest accepts no wildcard in `NO_PROXY` but a lone `*`, so `*.local` is passed on as `.local`. A blank proxy variable is worse than none: the app believes in it and fails.
 - The Launchpad DB is at `/private$(getconf DARWIN_USER_DIR)com.apple.dock.launchpad/db/db`; the schema is in `launchpadDb.ts`. Apps outside folders sit in Launchpad's own `Default` group or on a page with no group (31 of 77 here), and an early version lost all of them.

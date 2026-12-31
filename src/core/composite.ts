@@ -68,7 +68,7 @@ function shrink(src: PNG): PNG {
 
 /**
  * `cells` is up to nine PNG buffers in reading order; anything larger than
- * CELL×CELL is shrunk to fit. A null entry (the app has no icon to extract)
+ * CELL×CELL is shrunk to fit. A null entry (the app is gone from disk)
  * leaves its slot transparent.
  *
  * The canvas is never filled: a fresh PNG buffer is zeroed, i.e. fully

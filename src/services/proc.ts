@@ -4,7 +4,7 @@ import { log } from "./log";
 /**
  * Every subprocess in this extension goes through here.
  *
- * Two rules, applied uniformly: a timeout (a wedged `sips` must never wedge the
+ * Two rules, applied uniformly: a timeout (a wedged `osascript` must never wedge the
  * grid) and failure-as-null (each caller already has a sensible fallback — a flat
  * import, the plain `open`, an empty icon cell — so throwing would only
  * force the same try/catch to be written six times).
@@ -26,9 +26,8 @@ export const BIN = {
   getconf: "/usr/bin/getconf",
   lsappinfo: "/usr/bin/lsappinfo",
   open: "/usr/bin/open",
-  plutil: "/usr/bin/plutil",
+  osascript: "/usr/bin/osascript",
   scutil: "/usr/sbin/scutil",
-  sips: "/usr/bin/sips",
   sqlite3: "/usr/bin/sqlite3",
 } as const;
 

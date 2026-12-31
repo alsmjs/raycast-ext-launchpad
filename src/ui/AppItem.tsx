@@ -23,7 +23,7 @@ export function AppItem({
   multiMove,
 }: {
   app: AppEntry;
-  /** Cached high-res PNG, when one has been extracted. */
+  /** Cached high-res PNG, once it has been built. */
   iconPath: string | undefined;
   /** Null for a hidden app, which only shows up in search: it has no place in the layout to act on. */
   scope: Scope | null;
@@ -59,9 +59,8 @@ export function AppItem({
       // displays. Without this, a localized app ("密码") is unreachable by typing
       // the name printed in its own docs ("Passwords").
       keywords={app.systemName ? [app.systemName] : undefined}
-      // Our own extraction rather than `fileIcon`, which Raycast 2 renders too
-      // small for a grid cell. `fileIcon` remains the fallback until the PNG
-      // exists, or for an app with no .icns to extract.
+      // Our own copy rather than `fileIcon`, which Raycast 2 renders too small for
+      // a grid cell. `fileIcon` remains the fallback until the PNG exists.
       content={iconPath ? { source: iconPath } : { fileIcon: app.path }}
       accessory={multiMove?.selection.has(app.bundleId) ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
       actions={

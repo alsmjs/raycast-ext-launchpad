@@ -1,12 +1,9 @@
 import { environment } from "@raycast/api";
-import crypto from "crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
 import { join } from "path";
-import { CELL, compositeCells } from "../core/composite";
+import { compositeCells } from "../core/composite";
 import { folderIconKey, iconSourcePaths } from "../core/iconCache";
-import { cachedAppIcon, currentIconKey } from "./appIcon";
-import { icnsToPngSync } from "./icns";
+import { buildMissingAppIconsSync, cachedAppIcon, currentIconKey } from "./appIcon";
 
 /**
  * Composite folder icons, built on demand and cached on disk.
@@ -39,26 +36,12 @@ export function cachedFolderIcon(folderId: string, appPaths: string[]): string |
   return existsSync(path) ? path : null;
 }
 
-/**
- * The image for one cell: the app's cached icon, else extracted on the spot. Null
- * when the app has no `.icns`; throws when it has one that couldn't be converted.
- */
+/** The image for one cell. Null when the app is gone from disk; throws when its icon couldn't be built. */
 function cellImage(appPath: string): Buffer | null {
+  if (currentIconKey(appPath) === null) return null;
   const cached = cachedAppIcon(appPath);
-  if (cached) return readFileSync(cached);
-
-  const out = join(tmpdir(), `lp_icon_${crypto.randomUUID()}.png`);
-  try {
-    const result = icnsToPngSync(appPath, CELL, out);
-    if (result === "failed") throw new Error(`couldn't convert the icon of ${appPath}`);
-    return result === "ok" ? readFileSync(out) : null;
-  } finally {
-    try {
-      unlinkSync(out);
-    } catch {
-      /* sips may never have created it */
-    }
-  }
+  if (!cached) throw new Error(`no icon for ${appPath}`);
+  return readFileSync(cached);
 }
 
 /**
@@ -66,16 +49,19 @@ function cellImage(appPath: string): Buffer | null {
  * the *same* render as the config change. Drawing from the app-icon cache takes
  * ~15ms for nine apps; only an app that isn't in it yet costs a subprocess.
  *
- * Returns null, and caches nothing, if any icon failed to convert: a composite
+ * Returns null, and caches nothing, if any icon couldn't be built: a composite
  * with a hole in it would otherwise be served until the folder next changed.
- * Written under a temporary name and renamed, for the same reason as app icons.
+ * Written under a temporary name and renamed, so a killed run can't leave half a
+ * PNG that would pass for a cached one.
  */
 export function buildFolderIcon(folderId: string, appPaths: string[]): string | null {
   if (appPaths.length === 0) return null;
   const out = join(cacheDir(), cacheFile(folderId, appPaths));
 
   try {
-    const image = compositeCells(iconSourcePaths(appPaths).map(cellImage));
+    const sources = iconSourcePaths(appPaths);
+    buildMissingAppIconsSync(sources);
+    const image = compositeCells(sources.map(cellImage));
     mkdirSync(cacheDir(), { recursive: true });
     writeFileSync(`${out}.tmp`, image);
     renameSync(`${out}.tmp`, out);

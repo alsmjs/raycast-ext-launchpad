@@ -1,9 +1,11 @@
-import { Grid, useNavigation } from "@raycast/api";
-import { useEffect, useMemo, useState } from "react";
+import { ActionPanel, Grid, useNavigation } from "@raycast/api";
+import { useEffect } from "react";
 import { Scope } from "../core/types";
 import { useLaunchpad } from "../store";
 import { AppItem } from "./AppItem";
+import { GlobalActions } from "./GlobalActions";
 import { Mode, pluralizeApps } from "./mode";
+import { SearchResults, useAppSearch } from "./search";
 import { useSelection } from "./useSelection";
 
 /**
@@ -17,7 +19,7 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
   const { pop } = useNavigation();
   const { config, appIcons } = useLaunchpad();
   const selection = useSelection(folderId);
-  const [selectedItemId, setSelectedItemId] = useState<string | undefined>();
+  const { isSearching, searchProps } = useAppSearch(mode);
 
   const folder = config?.folders.find((f) => f.id === folderId);
 
@@ -28,49 +30,46 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
     if (config && !folder) pop();
   }, [config, folder]);
 
-  // See TopGrid: a cursor move must not re-render the cells.
-  const cells = useMemo(() => {
-    if (!config || !folder) return null;
-    const scope: Scope = { kind: "folder", folderId };
-    return (
-      <Grid.Section title={folder.name} subtitle={pluralizeApps(folder.apps.length)}>
-        {folder.apps.map((app) => (
-          <AppItem
-            key={app.bundleId}
-            app={app}
-            iconPath={appIcons[app.path]}
-            scope={scope}
-            mode={mode}
-            config={config}
-            selection={selection}
-            onDone={() => {
-              selection.clear();
-              pop();
-            }}
-          />
-        ))}
-      </Grid.Section>
-    );
-  }, [config, folder, folderId, appIcons, mode, selection]);
-
   if (!config || !folder) return <Grid />;
 
   const isMulti = mode === "multi";
+  const scope: Scope = { kind: "folder", folderId };
+  const leaveMultiMove = () => {
+    selection.clear();
+    pop();
+  };
 
   return (
     <Grid
       columns={8}
       inset={Grid.Inset.Zero} // see TopGrid for why Zero
-      // Tracking the selected id (rather than letting Raycast track an index)
-      // keeps the cursor on an app after ⌥⇧← / ⌥⇧→ move it.
-      selectedItemId={selectedItemId}
-      onSelectionChange={(id) => setSelectedItemId(id ?? undefined)}
       navigationTitle={
         isMulti ? `${folder.name} — Multi-Move${selection.count > 0 ? ` (${selection.count})` : ""}` : folder.name
       }
-      searchBarPlaceholder={isMulti ? `Select apps in ${folder.name} to bulk-move…` : `Search ${folder.name}…`}
+      searchBarPlaceholder={isMulti ? `Select apps in ${folder.name} to bulk-move…` : "Search apps…"}
+      {...searchProps}
+      actions={
+        <ActionPanel>
+          <GlobalActions />
+        </ActionPanel>
+      }
     >
-      {cells}
+      {isSearching ? (
+        <SearchResults config={config} appIcons={appIcons} />
+      ) : (
+        <Grid.Section title={folder.name} subtitle={pluralizeApps(folder.apps.length)}>
+          {folder.apps.map((app) => (
+            <AppItem
+              key={app.bundleId}
+              app={app}
+              iconPath={appIcons[app.path]}
+              scope={scope}
+              config={config}
+              multiMove={isMulti ? { selection, onDone: leaveMultiMove } : undefined}
+            />
+          ))}
+        </Grid.Section>
+      )}
     </Grid>
   );
 }

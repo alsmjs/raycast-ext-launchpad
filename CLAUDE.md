@@ -33,9 +33,10 @@ A Raycast extension that brings back Launchpad, which macOS 26 Tahoe removed: in
 
 It should feel like Raycast's own search, limited to apps (decided 2026-12-31). The user opens everyday apps from the grid and types for the rare ones.
 
-- Typing at the top level lists apps only, from everywhere: top level, folders, hidden. Folders don't appear, so a folder's name doesn't drag in its contents. Clearing the text brings the layout back.
+- Search is global, also when it starts inside a folder: typing lists apps only, from the top level, folders and the hidden list. Folders don't appear, so a folder's name doesn't drag in its contents. Clearing the text brings the layout back.
+- The best match is selected from the first letter on, so typing and Enter opens it.
 - Names show in the system language and are found by Chinese, pinyin or English.
-- Inside a folder, and in Multi-Move, search covers what is on screen.
+- Multi-Move is the exception: there, search covers what is on screen.
 
 ### Messages
 
@@ -90,13 +91,11 @@ src/
 
 **App list.** `getApplications()` is the only source for which apps exist and what they are called. Every open paints the saved layout, then asks for the list and merges it (`mergeInstalled`). `⌘⇧R` does the same on demand and fills in missing icons; it doesn't make Raycast re-index. Until 2026-12-31 the extension watched the app directories itself to avoid asking, which disagreed with Raycast's list and could miss an app for a day.
 
-**Search.** While there is text, `TopGrid` renders `searchEntries(config)` flat and leaves matching and ranking to Raycast. Results have no move left/right, since the order isn't on screen. Hidden apps offer only Open and the proxy toggle.
+**Search.** `ui/search.tsx`, shared by both grids. While there is text it renders `searchEntries(config)` flat and leaves matching and ranking to Raycast. Results have no move left/right, since the order isn't on screen. Hidden apps offer only Open and the proxy toggle.
 
 **App icons.** `{ fileIcon }` is blurry in a grid cell, so each icon is extracted from the `.icns` at 256 px. The key is path + `Info.plist` mtime: a lookup is one `stat`, and an update re-extracts by itself. An app without an `.icns` gets a `.none` marker; a failed conversion doesn't, so it is retried.
 
 **Folder icons.** Composites are drawn from the app-icon cache. First paint only looks them up; a config change builds synchronously, because the icon has to be right in that frame (19–36 ms). Missing ones are built once per session at startup, not later, so cells don't repaint under the user. The map is replaced, never merged, so an emptied folder loses its icon.
-
-**Grid cells** are memoized, because every cursor move re-renders the grid. Anything a cell reads belongs in the dependency list.
 
 **Inset.** `Grid.Inset.Zero` and `composite.PAD` go together: titles align to the cell edge, so an inset makes names look shifted left of their icons. App icons bring their own margin; composites get theirs from `PAD`. Change one and the other has to follow, with a new `ICON_CACHE_VERSION`.
 
@@ -112,6 +111,8 @@ src/
 
 - `getApplications()` answers from Raycast's index in 1–3 ms and covers `/Applications`, `~/Applications`, `/System/Applications` and some of `CoreServices`, not `~/Library`. On 2026-12-31 its `localizedName` matched Finder's for 104 of 105 apps. It returns `[]` when the index fails.
 - The grid's built-in filtering turns Chinese into pinyin before matching titles, subtitles and keywords. Seen in Raycast's code, not documented; if pinyin stops working, look here. It reads 音乐 as `yinle`.
+- Matching is fuzzy, with the same scoring as root search: `mima` also finds 系统信息, through Syste**m** **I**nfor**ma**tion. Raycast's Root Search Sensitivity setting applies to this grid too.
+- **Don't pass `selectedItemId` to a grid that can be searched.** Raycast then keeps the pinned item selected instead of the best match, and when nothing matches it holds back every `⌘` shortcut (`⌘A`, `⌘K`) until the pinned item returns. It isn't needed: the cursor follows a moved app by itself.
 - Passing `onSearchTextChange` turns built-in filtering off unless `filtering` is set.
 - Keep `@raycast/api` at the app's version. An older package can compile cleanly and still not work. After a Raycast update breaks something, match versions before touching the source.
 - The extension process has no `/usr/sbin` on its PATH. `scutil` by bare name failed silently and looked like "no proxy configured", hence the absolute paths in `BIN`. `run` logs the tool and error code, never arguments, which can hold user values.

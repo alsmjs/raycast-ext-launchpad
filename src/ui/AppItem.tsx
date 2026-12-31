@@ -6,7 +6,7 @@ import { launchApp } from "../services/launcher";
 import { mutate } from "../store";
 import { FolderNameForm } from "./FolderNameForm";
 import { GlobalActions } from "./GlobalActions";
-import { Mode, pluralizeAppsTitleCase } from "./mode";
+import { pluralizeAppsTitleCase } from "./mode";
 import { MoveToFolderAction } from "./MoveToFolderAction";
 import { Selection } from "./useSelection";
 
@@ -17,12 +17,10 @@ import { Selection } from "./useSelection";
 export function AppItem({
   app,
   scope,
-  mode,
   config,
-  selection,
   iconPath,
   isSearchResult = false,
-  onDone,
+  multiMove,
 }: {
   app: AppEntry;
   /** Cached high-res PNG, when one has been extracted. */
@@ -31,11 +29,9 @@ export function AppItem({
   scope: Scope | null;
   /** The layout isn't on screen while searching, so moving left or right would do nothing visible. */
   isSearchResult?: boolean;
-  mode: Mode;
   config: LaunchpadConfig;
-  selection: Selection;
-  /** Leave Multi-Move: back to Apps mode at the top level, pop out of a folder. */
-  onDone: () => void;
+  /** Set in Multi-Move. `onDone` leaves it: back to Apps mode at the top level, out of a folder. */
+  multiMove?: { selection: Selection; onDone: () => void };
 }) {
   const { push } = useNavigation();
 
@@ -48,11 +44,12 @@ export function AppItem({
   const injects = isOverrideActive(override);
   const proxyOn = override?.injectSystemProxy === true;
   const inFolder = scope?.kind === "folder";
-  const isSelected = selection.has(app.bundleId);
 
   return (
     <Grid.Item
-      id={app.bundleId}
+      // Its own id, or the cursor would stay on this app when the results replace
+      // the layout instead of going to the best match.
+      id={isSearchResult ? `search:${app.bundleId}` : app.bundleId}
       // The globe marks an app that launches with an injected environment.
       // A title prefix rather than an `accessory`: no extra render node, no
       // change to the cell's height, and Raycast still substring-matches the
@@ -66,11 +63,11 @@ export function AppItem({
       // small for a grid cell. `fileIcon` remains the fallback until the PNG
       // exists, or for an app with no .icns to extract.
       content={iconPath ? { source: iconPath } : { fileIcon: app.path }}
-      accessory={mode === "multi" && isSelected ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
+      accessory={multiMove?.selection.has(app.bundleId) ? { icon: Icon.CheckCircle, tooltip: "Selected" } : undefined}
       actions={
         <ActionPanel>
-          {mode === "multi" && scope ? (
-            <MultiMoveActions app={app} scope={scope} config={config} selection={selection} onDone={onDone} />
+          {multiMove && scope ? (
+            <MultiMoveActions app={app} scope={scope} config={config} {...multiMove} />
           ) : (
             <>
               <Action title="Open" icon={Icon.ArrowRight} onAction={() => launch(app, config)} />

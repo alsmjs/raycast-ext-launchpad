@@ -6,7 +6,7 @@
 
 - **Per-app system proxy injection.** `⌘⇧P` on any app toggles `Enable / Disable System Proxy Injection`. The app is then launched via `open --env` with `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` read fresh from `scutil --proxy`. This exists for apps that ignore the macOS system proxy and only read environment variables — Discord's updater (Rust reqwest) is the motivating case. Apps with injection enabled are marked with a `🌐` prefix.
 - Environment variables only apply at process start: an app that is already running has to be restarted to pick them up.
-- **Search finds every app.** Typing at the top level lists apps from folders and the hidden list too, by Chinese, pinyin or English name. Folders no longer show up in the results.
+- **Search finds every app.** Typing, at the top level or inside a folder, lists apps from everywhere, hidden ones included, by Chinese, pinyin or English name. Folders no longer show up in the results.
 - **Rescan Applications** (`⌘⇧R`) to pick up changes while the grid is open. It also fills in missing icons.
 - Apps with localized names are now searchable by their English name too.
 
@@ -23,6 +23,7 @@
 - **An empty app list from Raycast is treated as a failure.** It used to save an empty layout on a first run, and could postpone the next scan by a day.
 - **Proxy exceptions such as `*.local` now work in injected apps.** They are passed on as `.local`, the form Rust reqwest understands.
 - **Running apps are recognised even when they consist of several processes.** Docker, for one, was taken for not running, so injection silently did nothing.
+- **Search selects the best match**, and `⌘A` and `⌘K` keep working when nothing matches.
 - Deleting a folder that has apps in it, and Unhide All, now ask first. Neither can be undone.
 - Submitting an empty folder name shows an error instead of silently doing nothing.
 - First-run import keeps Launchpad's folder order instead of sorting folders by name.

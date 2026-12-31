@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 /**
  * Bulk-selection state for Multi-Move.
@@ -29,22 +29,18 @@ export function useSelection(scopeKey: string): Selection {
 
   const ids = state.scopeKey === scopeKey ? state.ids : EMPTY;
 
-  // Stable while the selection is: both grids memoize their cells on it.
-  return useMemo(
-    () => ({
-      count: ids.size,
-      has: (bundleId) => ids.has(bundleId),
-      toggle: (bundleId) =>
-        setState((prev) => {
-          const next = new Set(prev.scopeKey === scopeKey ? prev.ids : EMPTY);
-          if (next.has(bundleId)) next.delete(bundleId);
-          else next.add(bundleId);
-          return { scopeKey, ids: next };
-        }),
-      selectAll: (bundleIds) => setState({ scopeKey, ids: new Set(bundleIds) }),
-      clear: () => setState({ scopeKey, ids: EMPTY }),
-      ordered: (all) => all.map((a) => a.bundleId).filter((id) => ids.has(id)),
-    }),
-    [scopeKey, ids],
-  );
+  return {
+    count: ids.size,
+    has: (bundleId) => ids.has(bundleId),
+    toggle: (bundleId) =>
+      setState((prev) => {
+        const next = new Set(prev.scopeKey === scopeKey ? prev.ids : EMPTY);
+        if (next.has(bundleId)) next.delete(bundleId);
+        else next.add(bundleId);
+        return { scopeKey, ids: next };
+      }),
+    selectAll: (bundleIds) => setState({ scopeKey, ids: new Set(bundleIds) }),
+    clear: () => setState({ scopeKey, ids: EMPTY }),
+    ordered: (all) => all.map((a) => a.bundleId).filter((id) => ids.has(id)),
+  };
 }

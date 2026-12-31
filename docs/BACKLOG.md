@@ -14,9 +14,8 @@ welcome if it stays within the official API; agree on it with the user first.
 - **No drag-and-drop.** Neither `Grid` nor `Grid.Item` has a prop for it, so an app
   moves one slot at a time. Untried idea: pick an app up with one action, move the
   cursor, drop it with another. `onSelectionChange` already reports the cursor.
-- **Titles can't be centred.** Worked around with leading spaces (Titles in
-  `CLAUDE.md`), which leans on Raycast's font and cell width. After an upgrade,
-  check that names are still centred.
+- **Titles can't be centred or wrapped.** Worked around by drawing the name into the
+  picture (Cards in `CLAUDE.md`). If Raycast adds it, real titles would be simpler.
 - **The tile behind a cell can't be hidden**, nor the selection ring moved onto the
   icon. The user would like both, as in the Apps view in macOS, but only together: a
   ring around an invisible tile looks odd. Covering the tile with bigger icons was
@@ -25,6 +24,20 @@ welcome if it stays within the official API; agree on it with the user first.
   aliases set in Raycast aren't exposed either, so search here ranks by name only.
   Counting opens ourselves would mean replacing the built-in filtering, which runs
   inside Raycast and is instant.
+
+## Put off
+
+- **Faster folder changes.** Redrawing a folder's card takes about 0.12 s, against
+  0.02–0.04 s before the name was in the picture. The user finds it acceptable for
+  now. Nearly all of it is `osascript` starting up, so the gain is in not starting
+  it: draw in Node, or keep one process alive.
+
+## Seen, not explained
+
+- **A thin white line along the bottom edge of a card** (2026-12-31, once, on the card
+  next to the selected one). It isn't in the picture: none of the cached ones has a
+  pixel on its edge. It looks like a leftover of the selection ring, since a 3:4 cell
+  is 110.33 px high, but a test page in WebKit with Raycast's styles never showed it.
 
 ## Unverified paths
 

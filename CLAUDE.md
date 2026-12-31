@@ -16,15 +16,15 @@ A Raycast extension that brings back Launchpad, which macOS 26 Tahoe removed: in
 ### Speed and certainty
 
 - **Open → enter a folder → launch is the hot path.** The grid paints from cache before anything is asked of the system. In `launchpad.log`, `grid` was 30–50 ms in December 2026.
-- **What the user does shows at once, and exactly.** Move an app in or out of a folder's first nine and the folder's 3×3 icon is right in the same frame. An icon that catches up a beat later is a bug.
+- **What the user does shows at once, and exactly.** Move an app in or out of a folder and the folder's card is right in the same frame. A card that catches up a beat later is a bug.
 - A rare hitch while a cache rebuilds is fine. Frequent small ones are not.
 
 ### Layout
 
 - Into a folder: at the **end**. Out of a folder, folder deleted, unhidden, newly installed: at the **front** of the top level, where it is easy to spot.
 - Folders come before apps; a new folder goes last. `⌥⇧←/→` moves one slot.
-- 8 columns, with no setting, even if Raycast allows more one day. Names too long for a cell are cut off (the user's choice, 2026-12-31, over a second line).
-- Names are centred under their icons, like the Apps view in macOS.
+- 8 columns, with no setting, even if Raycast allows more one day.
+- Names are centred under their icons, like the Apps view in macOS, in up to two lines.
 - One cell per bundle id, however many copies are on disk.
 - **The layout survives a bad answer from Raycast.** An app counts as uninstalled only when it is missing from Raycast's list *and* from disk, hidden apps included.
 - Hidden apps come back all at once, through Unhide All. Hiding is for clutter one rarely revisits, so there is no screen to browse it.
@@ -76,35 +76,40 @@ src/
   launchpad.tsx     entry; starts the load at module scope, before React renders
   store.ts          the one copy of the state, outside React
   core/             pure logic: no Raycast, React or fs, so it runs under vitest
-    types, mutations, sync, search, migrate, centreTitle
+    types, mutations, sync, search, migrate
+    cards           what each cell's picture shows, and its file name
     dbRows          Launchpad DB rows → layout
     proxy           `scutil --proxy` output → variables
-    iconCache, composite, id
+    iconAppearance, id
   services/         side effects, one external dependency per file
     applications    Raycast's app list
     launcher        open / open --env / lsappinfo
-    appIcon, folderIcon    PNGs cached in the support directory
+    cards           the pictures, cached in the support directory
     launchpadDb, storage, log, proc
   ui/               grids read the store; cells take props
+assets/drawCards.js the AppKit script that draws the pictures
 ```
 
 **Store.** Raycast's `push()` keeps the element it was given, so a pushed screen never sees new props, and a Context provider can't reach it. `FolderGrid` once kept its own copy of the config, and its next edit undid whatever a sync had added. With an external store every screen reads the same state. `mutate` takes an updater, so writing back an old snapshot can't be expressed, and skips render and save when the updater returns the same object. That is why every function in `mutations.ts` returns its input on a no-op.
 
-**App list.** `getApplications()` is the only source for which apps exist and what they are called. Every open paints the saved layout, then asks for the list and merges it (`mergeInstalled`). `⌘⇧R` does the same on demand and fills in missing icons; it doesn't make Raycast re-index. Until 2026-12-31 the extension watched the app directories itself to avoid asking, which disagreed with Raycast's list and could miss an app for a day.
+**App list.** `getApplications()` is the only source for which apps exist and what they are called. Every open paints the saved layout, then asks for the list and merges it (`mergeInstalled`). `⌘⇧R` does the same on demand and fills in missing cards; it doesn't make Raycast re-index. Until 2026-12-31 the extension watched the app directories itself to avoid asking, which disagreed with Raycast's list and could miss an app for a day.
 
 **Search.** `ui/search.tsx`, shared by both grids. While there is text it renders `searchEntries(config)` flat and leaves matching and ranking to Raycast. Results have no move left/right, since the order isn't on screen. Hidden apps offer only Open and the proxy toggle.
 
-**App icons.** `{ fileIcon }` is blurry in a grid cell, so each icon is drawn at 256 px and cached. It comes from macOS (`NSWorkspace.iconForFile`, through one `osascript` per batch), so it matches the Dock. The key is the system's icon appearance + path + `Info.plist` mtime: a lookup is one `stat`, and an update redraws by itself. All 105 take 1–2 s from cold, once; a folder's nine about 0.15 s.
+**Cards.** Raycast can neither centre a title nor wrap it, so cells have no title: icon and name are one picture (`cardsFor` says what is in it, `drawCards.js` draws it). Most extensions that need free text in a grid do the same. Padding the title with spaces came before and was close, but not close enough for the user. What follows from it:
 
-**Icon appearance** (default, dark, clear, tinted) is read after the grid is up, on every open and on `⌘⇧R`. If it changed, the old set stays on screen until the new one is drawn, then apps and folders switch together. The last appearance is saved so the first paint finds its icons without asking the system. Only one set is kept (agreed 2026-12-31): tints come in any colour, so sets would pile up. If the user starts using Automatic, which redraws at every light/dark switch, keeping two is worth another look.
+- Raycast searches `keywords` instead of the title: the name on screen and the English one. The results are the same as with titles; ties fall a little more to English names (`lar` finds 飞书, i.e. Lark, first).
+- Each card is drawn twice, for the light and the dark theme, and Raycast picks.
+- An accessory adds a line below the card, so in Multi-Move every app has one, or rows would grow as apps are selected.
+- Icons come from macOS (`NSWorkspace.iconForFile`), so they match the Dock. `{ fileIcon }` is blurry in a cell and only stands in until the card is drawn.
 
-**Folder icons.** Composites are drawn from the app-icon cache. First paint only looks them up; a config change builds synchronously, because the icon has to be right in that frame (19–36 ms). Missing ones are built once per session at startup, not later, so cells don't repaint under the user. The map is replaced, never merged, so an emptied folder loses its icon.
+First paint only looks cards up. What the user changes is drawn synchronously, because it has to be right in that frame: about 0.12 s for one or two cards, nearly all of it `osascript` starting. `changedCards` keeps that to the cards that look different. All of them take about 2 s from cold.
 
-**Tile and inset.** Raycast puts a rounded tile behind every cell and the selection ring on its edge; neither can be turned off or moved. Cropping the icons to cover the tile was tried on 2026-12-31: the icons came out big and crowded, and the user turned it down. With `Grid.Inset.Zero`, app icons bring their own margin and composites get theirs from `PAD`. Change one and the other has to follow, with a new `ICON_CACHE_VERSION`.
+**Icon appearance** (default, dark, clear, tinted) is read after the grid is up, on every open and on `⌘⇧R`. If it changed, the old set stays on screen until the new one is drawn, then all cards switch together. The last appearance is saved so the first paint finds its cards without asking the system. Only one set is kept (agreed 2026-12-31): tints come in any colour, so sets would pile up. If the user starts using Automatic, which redraws at every light/dark switch, keeping two is worth another look.
 
-**Titles** are centred with leading spaces (`centreTitle.ts`), to within a pixel in the layout. Search results may only use U+205F, which Raycast drops before matching: with it, 2001 inputs gave the same results in the same order, while other spaces reorder them. It is 3.8 px wide and the only blank character of its kind in WebKit, so results lean up to that much to the left (left rather than right is the user's choice).
+**Tile.** Raycast puts a rounded tile behind every cell and the selection ring on its edge; neither can be turned off or moved. Icons cropped to cover it came out big and crowded, and the user turned that down on 2026-12-31. The card uses it as its frame instead.
 
-**Free to change.** These work but aren't product behaviour: the `🌐` title prefix (the user needs to see which apps are injected, in whatever form), injecting nothing for a SOCKS-only or PAC setup, and a reinstalled app landing at the front instead of in its old folder.
+**Free to change.** These work but aren't product behaviour: the `🌐` title prefix (the user needs to see which apps are injected, in whatever form), the circles under each card in Multi-Move, injecting nothing for a SOCKS-only or PAC setup, and a reinstalled app landing at the front instead of in its old folder.
 
 **First run** imports the layout from the system's Launchpad DB, or lists everything flat if that fails. An error saves nothing, so the next open tries the import again.
 

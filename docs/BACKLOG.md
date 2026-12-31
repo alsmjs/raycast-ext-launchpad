@@ -32,13 +32,6 @@ welcome if it stays within the official API; agree on it with the user first.
   now. Nearly all of it is `osascript` starting up, so the gain is in not starting
   it: draw in Node, or keep one process alive.
 
-## Seen, not explained
-
-- **A thin white line along the bottom edge of a card** (2026-12-31, once, on the card
-  next to the selected one). It isn't in the picture: none of the cached ones has a
-  pixel on its edge. It looks like a leftover of the selection ring, since a 3:4 cell
-  is 110.33 px high, but a test page in WebKit with Raycast's styles never showed it.
-
 ## Unverified paths
 
 Not known to be broken — just never exercised, so treat with suspicion if

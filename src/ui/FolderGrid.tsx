@@ -42,7 +42,7 @@ export function FolderGrid({ folderId, mode }: { folderId: string; mode: Mode })
   return (
     <Grid
       columns={8}
-      aspectRatio="3/4"
+      aspectRatio="2/3"
       inset={Grid.Inset.Zero}
       navigationTitle={
         isMulti ? `${folder.name} — Multi-Move${selection.count > 0 ? ` (${selection.count})` : ""}` : folder.name

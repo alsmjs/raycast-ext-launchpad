@@ -11,7 +11,7 @@ A Raycast extension that brings back Launchpad, which macOS 26 Tahoe removed: in
 
 ## Product behaviour
 
-`src/core` tests pin the ordering, the uninstall rule and what search covers. The rest shows only in Raycast, so each entry says what "still works" looks like where that isn't obvious.
+`src/core` tests pin the ordering, the uninstall rule, what search covers and which cards a change redraws. The rest shows only in Raycast, so each entry says what "still works" looks like where that isn't obvious.
 
 ### Speed and certainty
 
@@ -109,7 +109,7 @@ First paint only looks cards up. What the user changes is drawn synchronously, b
 
 **Tile.** Raycast puts a rounded tile behind every cell and the selection ring on its edge; neither can be turned off or moved. Icons cropped to cover it came out big and crowded, and the user turned that down on 2026-12-31. The card uses it as its frame instead.
 
-**Free to change.** These work but aren't product behaviour: the `🌐` title prefix (the user needs to see which apps are injected, in whatever form), the circles under each card in Multi-Move, injecting nothing for a SOCKS-only or PAC setup, and a reinstalled app landing at the front instead of in its old folder.
+**Free to change.** These work but aren't product behaviour: the `🌐` before the name (the user needs to see which apps are injected, in whatever form), the circles under each card in Multi-Move, injecting nothing for a SOCKS-only or PAC setup, and a reinstalled app landing at the front instead of in its old folder.
 
 **First run** imports the layout from the system's Launchpad DB, or lists everything flat if that fails. An error saves nothing, so the next open tries the import again.
 
@@ -130,6 +130,7 @@ First paint only looks cards up. What the user changes is drawn synchronously, b
 - Each launch gets a fresh module instance, so module-level state lasts one session.
 - With a Store extension installed, dev extensions miss the prewarmed workers and start slower. Settings → Developer → "Use Node production environment" fixes that, and also silences `console` and makes `isDevelopment` false.
 - `⌘P`, `⌘K`, `⌘A`, `⌘W`, `⌘Q`, `⌘,`, bare arrows and `escape` are taken. `⌘↵` goes to the second action in a panel, so a harmless one sits there.
+- **Keep the grid's `aspectRatio` at 2/3.** With 3/4, a white line stayed under whichever cell was selected when the grid was drawn: after opening, leaving a folder or moving an app. The selection ring is painted to the last fraction of the cell's height but erased only to the whole point. In a WebKit test page with Raycast's styles, 3/4 did this at all three Interface Sizes, 1 and 4/3 at one of them, 2/3 and 9/16 at none.
 - An image is loaded once per path. Overwriting a file that is on screen changes nothing, so a new icon needs a new name.
 
 ### macOS

@@ -50,8 +50,8 @@ export function TopGrid() {
     // 2.18.1 swallows every ⌘ shortcut, waiting for the pinned item to come back.
     <Grid
       columns={8}
-      // The shape of a card, which fills its cell.
-      aspectRatio="3/4"
+      // The shape of a card. Not 3/4: that leaves a white line, see CLAUDE.md.
+      aspectRatio="2/3"
       inset={Grid.Inset.Zero}
       onSelectionChange={(id) => {
         if (id) logLaunch();

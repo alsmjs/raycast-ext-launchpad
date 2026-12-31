@@ -4,19 +4,19 @@
 // dark }, the last two being the files to write. Each is written whole or not at all.
 ObjC.import("AppKit");
 
-// Points. 3:4 like the grid's cells, which are about this wide.
+// Points. 2:3 like the grid's cells, which are about this wide.
 const WIDTH = 82.5;
-const HEIGHT = 110;
+const HEIGHT = 123.75;
 const SCALE = 4;
 
-const ICON = 64;
-const ICON_TOP = 8;
-const FOLDER_RADIUS = 14.5;
-const FOLDER_PADDING = 5;
+const ICON = 66;
+const ICON_TOP = 11;
+const FOLDER_RADIUS = 15;
+const FOLDER_PADDING = 6;
 const FOLDER_ICON = 16;
 const FOLDER_STEP = 19;
 
-const TEXT_TOP = 76;
+const TEXT_TOP = 83;
 const TEXT_WIDTH = 77;
 const FONT_SIZE = 12;
 const LINE = 14;

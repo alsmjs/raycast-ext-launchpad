@@ -21,7 +21,7 @@ export const HIDDEN_CARD_ID = "hidden";
 const FOLDER_ICONS = 9;
 
 /** Bump after changing how cards are drawn. */
-const CARD_VERSION = "v1";
+const CARD_VERSION = "v2";
 
 const countApps = (count: number) => (count === 1 ? "1 app" : `${count} apps`);
 
